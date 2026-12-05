@@ -125,7 +125,7 @@
   "homepage": "https://github.com/decaf-ts/for-nest#readme",
   "devDependencies": {
     "@decaf-ts/cli": "^0.14.0",
-    "@decaf-ts/for-fabric": "^0.21.0",
+    "@decaf-ts/for-fabric": "^1.0.0",
     "@decaf-ts/for-nano": "^1.0.0",
     "@decaf-ts/for-testing": "^1.3.7",
     "@decaf-ts/for-typeorm": "^1.0.0",
