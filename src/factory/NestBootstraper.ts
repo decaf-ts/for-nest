@@ -1,14 +1,17 @@
 import {
   INestApplication,
   Logger,
+  LoggerService,
   NestInterceptor,
   PipeTransform,
 } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
+import { Logger as DecafLogger } from "@decaf-ts/logging";
 import { DecafExceptionFilter } from "./exceptions";
 import { SwaggerBuilder } from "./openapi";
 import { CorsOptions } from "@nestjs/common/interfaces/external/cors-options.interface";
 import { CorsError } from "./errors";
+import { toNestLoggerService } from "./logging";
 
 /**
  * @description
@@ -102,19 +105,19 @@ export interface SwaggerSetupOptions {
  */
 export class NestBootstraper {
   private static app: INestApplication;
-  private static _logger: Logger;
+  private static _logger: LoggerService;
 
   /**
    * @description
    * Returns the current logger instance, creating a default one if not set.
    *
    * @summary
-   * Ensures that a valid `Logger` instance is always available
+   * Ensures that a valid `LoggerService` instance is always available
    * for logging bootstrap-related messages.
    *
-   * @return {Logger} The active logger instance.
+   * @return {LoggerService} The active logger instance.
    */
-  private static get logger(): Logger {
+  private static get logger(): LoggerService {
     if (!this._logger) {
       // fallback
       this._logger = new Logger("NestBootstrap");
@@ -143,15 +146,19 @@ export class NestBootstraper {
    * Enables or replaces the global logger for the NestJS application.
    *
    * @summary
-   * If a custom logger is provided, it replaces the default logger. Otherwise,
-   * a new logger named `"NestBootstrap"` is used. This logger is also registered
-   * with the NestJS application.
+   * Accepts either a decaf `Logger` (which is wrapped in a `NestLoggerAdapter`
+   * so decaf levels, context and structured metadata work through Nest's
+   * `LoggerService` call shapes) or a ready Nest `LoggerService`. If no logger is
+   * provided, a new logger named `"NestBootstrap"` is used. The resolved logger
+   * is registered with the NestJS application.
    *
-   * @param {Logger} [customLogger] - Optional custom logger instance.
+   * @param {Logger|LoggerService} [customLogger] - Optional custom decaf logger or Nest logger service.
    * @return {NestBootstraper} Returns the class for chaining.
    */
-  static enableLogger(customLogger?: Logger) {
-    this._logger = customLogger || new Logger("NestBootstrap");
+  static enableLogger(customLogger?: DecafLogger | LoggerService) {
+    this._logger = customLogger
+      ? toNestLoggerService(customLogger)
+      : new Logger("NestBootstrap");
     this.app.useLogger(this._logger);
     return this;
   }
