@@ -3,7 +3,7 @@ import { it } from "@decaf-ts/for-testing";
 import path from "path";
 import { TaskEventType, TaskStatus, TaskType } from "@decaf-ts/core";
 import { dateFromFormat } from "@decaf-ts/decorator-validation";
-import nest from "../../src/cli-module";
+import { buildNestCommand } from "../../src/cli-module";
 import {
   CliFlakyHandler,
   cliTaskService,
@@ -29,7 +29,7 @@ async function runTask(...args: string[]): Promise<CliResult> {
       return true;
     });
   try {
-    await nest().parseAsync(
+    await buildNestCommand({ taskEngine: true }).parseAsync(
       ["node", "nest", "task", ...args, "--input", CLI_FIXTURE],
       { from: "node" }
     );

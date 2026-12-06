@@ -5,6 +5,7 @@ import {
   Query,
   Response,
   SetMetadata,
+  UseGuards,
 } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
@@ -65,11 +66,19 @@ import { DecafModelController } from "../controllers";
 import { DtoFor } from "../factory/openapi/DtoBuilder";
 import "../overrides";
 import {
+  appendRouteGate,
+  dedupeRouteGates,
+  evaluateBootstrapRouteGates,
   ModelControllerFactory,
+  routeGatesFor,
   type ModelControllerFactoryConfig,
   type AuthConfig,
+  type RouteGateMetadata,
   type ServerRoute,
 } from "@decaf-ts/for-http/server";
+import "../route-gates/extension";
+import { getRouteGateEvaluator } from "../route-gates/evaluator";
+import { FeatureFlagRouteGuard } from "../route-gates/FeatureFlagRouteGuard";
 
 export class FromModelController {
   private static readonly log = Logging.for(FromModelController.name);
@@ -270,6 +279,19 @@ export class FromModelController {
       }
     }
 
+    // Each model gets a freshly generated controller class whose source text is
+    // identical. `Metadata.Symbol()` derives a class's Decaf metadata bucket
+    // from `[ctor.toString(), ctor.name]`, so without a per-controller
+    // discriminator every generated controller shares one bucket and the
+    // per-route gates appended below leak across models. Rename the class
+    // before any Decaf metadata is written/read for it; this also makes Swagger
+    // operationIds unique per model (they were previously all
+    // `DynamicModelController_*`).
+    Object.defineProperty(DynamicModelController, "name", {
+      value: `Dynamic${modelClazzName}Controller`,
+      configurable: true,
+    });
+
     applyClassAuth(DynamicModelController);
 
     if (factoryRoutes) {
@@ -307,6 +329,36 @@ export class FromModelController {
           paramDecorators,
         } = registration;
 
+        // Resolve bootstrap + request gates from the model class and the
+        // repository route implementation. CRUD routes carry no repository
+        // member gate, so they effectively rely on the model class gate.
+        const routeGates = FromModelController.resolveRouteGates(
+          ModelConstr,
+          factoryPersistence,
+          route
+        );
+
+        const bootstrapAllowed = evaluateBootstrapRouteGates(
+          routeGates.filter((gate) => gate.phase === "bootstrap"),
+          {
+            controller: ModelConstr,
+            method: registeredMethodName,
+            route: {
+              method: route.method,
+              path: route.path,
+              operation: route.implementation?.name,
+            },
+          },
+          getRouteGateEvaluator() ?? (() => false)
+        );
+        // A bootstrap denial removes the route and its Swagger entry entirely;
+        // no gate metadata is ever attached to `ServerRoute`.
+        if (!bootstrapAllowed) continue;
+
+        const requestGates = routeGates.filter(
+          (gate) => gate.phase === "request"
+        );
+
         const descriptor = FromModelController.defineMethod(
           DynamicModelController,
           registeredMethodName,
@@ -317,10 +369,25 @@ export class FromModelController {
           const httpDecorator = HttpVerbToDecorator(route.method as HttpVerbs)(
             route.path.replace(/^\/+|\/+$/g, "") || undefined
           );
+          const methodDecorators: Array<
+            (target: any, key: string, desc: any) => void
+          > = [httpDecorator, ...decorators];
+
+          if (requestGates.length) {
+            requestGates.forEach((gate) =>
+              appendRouteGate(
+                DynamicModelController,
+                gate,
+                registeredMethodName
+              )
+            );
+            methodDecorators.push(UseGuards(FeatureFlagRouteGuard) as any);
+          }
+
           FromModelController.applyDecorators(
             DynamicModelController,
             registeredMethodName,
-            [httpDecorator, ...decorators],
+            methodDecorators,
             paramDecorators
           );
         }
@@ -328,6 +395,35 @@ export class FromModelController {
     }
 
     return DynamicModelController as any;
+  }
+
+  /**
+   * @summary Resolves the route gates that apply to one generated route.
+   * @description Combines the model class gates with the gates registered on the
+   * repository implementation named by `route.implementation.name` (stable for
+   * custom `@route`/`@query` methods via `namedImplementation`). Deduplicated so
+   * class and member declarations cannot double-evaluate.
+   * @param {ModelConstructor} ModelConstr - The model being exposed.
+   * @param {object} factoryPersistence - The repository backing the factory routes.
+   * @param {ServerRoute} route - The generated route descriptor.
+   * @return {RouteGateMetadata[]} The combined gates.
+   * @category Decaf Model Routes
+   */
+  static resolveRouteGates(
+    ModelConstr: ModelConstructor<any>,
+    factoryPersistence: any,
+    route: ServerRoute
+  ): RouteGateMetadata[] {
+    const repositoryGates = factoryPersistence
+      ? routeGatesFor(
+          factoryPersistence.constructor,
+          route.implementation?.name
+        )
+      : [];
+    return dedupeRouteGates([
+      ...routeGatesFor(ModelConstr),
+      ...repositoryGates,
+    ]);
   }
 
   static getRouteParametersFromModel<T extends Model<any>>(
@@ -397,6 +493,16 @@ export class FromModelController {
     methodName: string,
     handler: (...args: any[]) => any
   ): PropertyDescriptor | undefined {
+    // Align the function name with the registered Nest method key. Generated
+    // CRUD implementations are not all named after their route (e.g. the DELETE
+    // route reuses `function remove`); the route guard resolves gates through
+    // `context.getHandler().name`, so this keeps that lookup stable.
+    if (typeof handler === "function" && handler.name !== methodName) {
+      Object.defineProperty(handler, "name", {
+        value: methodName,
+        configurable: true,
+      });
+    }
     Object.defineProperty(target.prototype || target, methodName, {
       value: handler,
       writable: false,

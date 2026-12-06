@@ -365,6 +365,49 @@ The CLI boots the Nest context without opening HTTP ports, creates a `RamAdapter
 
 Refer to the [CLI module](../cli/workdocs/5-HowToUse.md) for how to boot the command runner; this migration command is implemented inside `for-nest` and reuses the `DecafCoreModule.migrate` wiring described above.
 
+## Logging
+
+`NestBootstraper.enableLogger()` takes a Nest `Logger` or `LoggerService`. With no argument it installs a new Nest `Logger` named `"NestBootstrap"`:
+
+```ts
+import { NestBootstraper } from "@decaf-ts/for-nest";
+
+NestBootstraper.initialize(app).enableLogger();
+```
+
+Pass any Nest logger service directly:
+
+```ts
+NestBootstraper.initialize(app).enableLogger(new MyNestLoggerService());
+```
+
+> **Behaviour change:** `enableLogger()` no longer auto-wraps a decaf logger. A decaf `Logger` passed directly is used as a Nest `LoggerService`, so callers that previously passed a decaf logger must adapt it explicitly. To keep decaf logging, adapt it with `toNestLoggerService` from `@decaf-ts/integrations/nest/pino`:
+
+```ts
+import { Logging } from "@decaf-ts/logging";
+import { toNestLoggerService } from "@decaf-ts/integrations/nest/pino";
+import { NestBootstraper } from "@decaf-ts/for-nest";
+
+const decafLogger = Logging.for("MyService");
+
+NestBootstraper.initialize(app)
+  .enableLogger(toNestLoggerService(decafLogger));
+```
+
+## CLI
+
+The `nest` command group exposes `boot`, `migrate`, and `export-api`, which are always registered. The `task` command group (`add`, `get`, `list`, `cancel`, `retry`, `wait`, `logs`, `events`, `delete`) is opt-in and is registered only when the project `package.json` sets `decaf.taskEngine` to a truthy value:
+
+```json
+{
+  "decaf": {
+    "taskEngine": true
+  }
+}
+```
+
+With the key absent or falsy, `npx decaf nest task` is not available. The setting is read from the `package.json` in the current working directory; a missing, unreadable, or invalid `package.json` is treated as `taskEngine: false`.
+
 ## Coding Principles
 
 - group similar functionality in folders (analog to namespaces but without any namespace declaration)

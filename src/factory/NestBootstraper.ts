@@ -6,12 +6,10 @@ import {
   PipeTransform,
 } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
-import { Logger as DecafLogger } from "@decaf-ts/logging";
 import { DecafExceptionFilter } from "./exceptions";
 import { SwaggerBuilder } from "./openapi";
 import { CorsOptions } from "@nestjs/common/interfaces/external/cors-options.interface";
 import { CorsError } from "./errors";
-import { toNestLoggerService } from "./logging";
 
 /**
  * @description
@@ -146,19 +144,18 @@ export class NestBootstraper {
    * Enables or replaces the global logger for the NestJS application.
    *
    * @summary
-   * Accepts either a decaf `Logger` (which is wrapped in a `NestLoggerAdapter`
-   * so decaf levels, context and structured metadata work through Nest's
-   * `LoggerService` call shapes) or a ready Nest `LoggerService`. If no logger is
-   * provided, a new logger named `"NestBootstrap"` is used. The resolved logger
-   * is registered with the NestJS application.
+   * Accepts a Nest `LoggerService` (or Nest `Logger`) and registers it with the
+   * application, so bootstrap and request logs go through it. If no logger is
+   * provided, a new Nest `Logger` named `"NestBootstrap"` is used. Decaf loggers
+   * are supported by adapting them first, e.g.
+   * `NestBootstraper.initialize(app).enableLogger(toNestLoggerService(decafLogger))`
+   * with the helper from `@decaf-ts/integrations/nest/pino`.
    *
-   * @param {Logger|LoggerService} [customLogger] - Optional custom decaf logger or Nest logger service.
+   * @param {Logger|LoggerService} [customLogger] - Optional custom Nest logger or logger service.
    * @return {NestBootstraper} Returns the class for chaining.
    */
-  static enableLogger(customLogger?: DecafLogger | LoggerService) {
-    this._logger = customLogger
-      ? toNestLoggerService(customLogger)
-      : new Logger("NestBootstrap");
+  static enableLogger(customLogger?: Logger | LoggerService) {
+    this._logger = customLogger || new Logger("NestBootstrap");
     this.app.useLogger(this._logger);
     return this;
   }

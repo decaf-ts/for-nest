@@ -27,7 +27,7 @@ This repository is meant to provide an enterprise template for any standard Type
 
 Documentation available [here](https://decaf-ts.github.io/for-nest/)
 
-Minimal size: 16.1 KB kb gzipped
+Minimal size: 17 KB kb gzipped
 
 
 ### Description
@@ -404,6 +404,49 @@ Keep your TaskEngine on a `RamAdapter` alias that never overlaps the adapters be
 The CLI boots the Nest context without opening HTTP ports, creates a `RamAdapter` task engine (`decaf-cli-task-engine`), attaches the logger to every queued migration tracker, and waits on `migration.track()` before shutting down the task service, adapter, and Nest app. CLI flags always win over `decaf.migration` entries inside `package.json`. `--dry-run` remains a compatibility flag and no longer skips persistence.
 
 Refer to the [CLI module](../cli/workdocs/5-HowToUse.md) for how to boot the command runner; this migration command is implemented inside `for-nest` and reuses the `DecafCoreModule.migrate` wiring described above.
+
+## Logging
+
+`NestBootstraper.enableLogger()` takes a Nest `Logger` or `LoggerService`. With no argument it installs a new Nest `Logger` named `"NestBootstrap"`:
+
+```ts
+import { NestBootstraper } from "@decaf-ts/for-nest";
+
+NestBootstraper.initialize(app).enableLogger();
+```
+
+Pass any Nest logger service directly:
+
+```ts
+NestBootstraper.initialize(app).enableLogger(new MyNestLoggerService());
+```
+
+> **Behaviour change:** `enableLogger()` no longer auto-wraps a decaf logger. A decaf `Logger` passed directly is used as a Nest `LoggerService`, so callers that previously passed a decaf logger must adapt it explicitly. To keep decaf logging, adapt it with `toNestLoggerService` from `@decaf-ts/integrations/nest/pino`:
+
+```ts
+import { Logging } from "@decaf-ts/logging";
+import { toNestLoggerService } from "@decaf-ts/integrations/nest/pino";
+import { NestBootstraper } from "@decaf-ts/for-nest";
+
+const decafLogger = Logging.for("MyService");
+
+NestBootstraper.initialize(app)
+  .enableLogger(toNestLoggerService(decafLogger));
+```
+
+## CLI
+
+The `nest` command group exposes `boot`, `migrate`, and `export-api`, which are always registered. The `task` command group (`add`, `get`, `list`, `cancel`, `retry`, `wait`, `logs`, `events`, `delete`) is opt-in and is registered only when the project `package.json` sets `decaf.taskEngine` to a truthy value:
+
+```json
+{
+  "decaf": {
+    "taskEngine": true
+  }
+}
+```
+
+With the key absent or falsy, `npx decaf nest task` is not available. The setting is read from the `package.json` in the current working directory; a missing, unreadable, or invalid `package.json` is treated as `taskEngine: false`.
 
 ## Coding Principles
 

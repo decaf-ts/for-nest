@@ -10,11 +10,13 @@ import {
 } from "@decaf-ts/core";
 import { LogLevel } from "@decaf-ts/logging";
 import nest, {
+  buildNestCommand,
   buildTaskFromOptions,
   formatTaskLogs,
   parseDateOption,
   parseJsonOption,
   parseStepRef,
+  readDecafConfig,
   summarizeTask,
   waitForTask,
   withLogsOnStderr,
@@ -264,23 +266,77 @@ describe("nest cli task helpers", () => {
     expect(console.log).toBe(originalLog);
   });
 
-  it("registers the task subcommands under nest", () => {
-    const task = nest().commands.find((c) => c.name() === "task");
-    expect(task).toBeDefined();
-    expect(task!.commands.map((c) => c.name()).sort()).toEqual(
-      [
-        "add",
-        "cancel",
-        "delete",
-        "events",
-        "get",
-        "list",
-        "logs",
-        "retry",
-        "wait",
-      ].sort()
-    );
-    for (const sub of task!.commands)
-      expect(sub.options.map((o) => o.long)).toContain("--input");
+  describe("task command gating", () => {
+    const taskSubcommands = [
+      "add",
+      "cancel",
+      "delete",
+      "events",
+      "get",
+      "list",
+      "logs",
+      "retry",
+      "wait",
+    ].sort();
+
+    it("registers every task subcommand when decaf.taskEngine is true", () => {
+      const command = buildNestCommand({ taskEngine: true });
+      expect(command.commands.map((c) => c.name())).toEqual(
+        expect.arrayContaining(["boot", "migrate", "export-api", "task"])
+      );
+
+      const task = command.commands.find((c) => c.name() === "task");
+      expect(task).toBeDefined();
+      expect(task!.commands.map((c) => c.name()).sort()).toEqual(taskSubcommands);
+      for (const sub of task!.commands)
+        expect(sub.options.map((o) => o.long)).toContain("--input");
+    });
+
+    it("omits the task group when decaf.taskEngine is absent or false", () => {
+      for (const config of [{}, { taskEngine: false }]) {
+        const names = buildNestCommand(config).commands.map((c) => c.name());
+        expect(names).toEqual(
+          expect.arrayContaining(["boot", "migrate", "export-api"])
+        );
+        expect(names).not.toContain("task");
+      }
+    });
+
+    it("readDecafConfig follows decaf.taskEngine and never throws on bad input", () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decaf-cli-config-"));
+      const originalCwd = process.cwd();
+      try {
+        fs.writeFileSync(
+          path.join(dir, "package.json"),
+          JSON.stringify({ decaf: { taskEngine: true } })
+        );
+        process.chdir(dir);
+        expect(readDecafConfig()).toEqual({ taskEngine: true });
+
+        fs.writeFileSync(
+          path.join(dir, "package.json"),
+          JSON.stringify({ decaf: {} })
+        );
+        expect(readDecafConfig()).toEqual({ taskEngine: false });
+
+        fs.writeFileSync(path.join(dir, "package.json"), "{ not json");
+        expect(() => readDecafConfig()).not.toThrow();
+        expect(readDecafConfig()).toEqual({ taskEngine: false });
+
+        fs.rmSync(path.join(dir, "package.json"));
+        expect(readDecafConfig()).toEqual({ taskEngine: false });
+      } finally {
+        process.chdir(originalCwd);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it("default nest() gates the task group on the cwd package.json", () => {
+      const names = nest().commands.map((c) => c.name());
+      expect(names).toEqual(
+        expect.arrayContaining(["boot", "migrate", "export-api"])
+      );
+      expect(names.includes("task")).toBe(readDecafConfig().taskEngine === true);
+    });
   });
 });

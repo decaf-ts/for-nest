@@ -1031,15 +1031,55 @@ const taskCommand = new Command()
 
 export { taskCommand };
 
-const nestCmd = new Command()
-  .name("nest")
-  .description("exposes various commands to help manage the nest integration");
+/**
+ * Command-line features read from the `decaf` channel of `package.json`.
+ */
+export interface DecafCliConfig {
+  /**
+   * Enables the `nest task` command group when truthy. The task engine is an
+   * opt-in capability, so the task commands are only registered when this is set.
+   */
+  taskEngine?: boolean;
+}
 
-nestCmd.addCommand(bootCommand);
-nestCmd.addCommand(migrateCommand);
-nestCmd.addCommand(exportApiCommand);
-nestCmd.addCommand(taskCommand);
+/**
+ * Reads the `decaf` command-line config from the current working directory's
+ * `package.json`, using the same `decaf` channel `resolveMigrateCommandConfig`
+ * relies on. A missing, unreadable or invalid `package.json` yields
+ * `{ taskEngine: false }` instead of throwing, so building the CLI never crashes
+ * on module load.
+ */
+export function readDecafConfig(): DecafCliConfig {
+  try {
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "package.json"), "utf-8")
+    );
+    return { taskEngine: Boolean(pkg?.decaf?.taskEngine) };
+  } catch {
+    return { taskEngine: false };
+  }
+}
+
+/**
+ * Builds the `nest` command group. The full `task` subcommand group is
+ * registered only when `config.taskEngine === true`; `boot`, `migrate` and
+ * `export-api` are always registered. Pass an explicit config to control the
+ * gate, or use the default `nest()` which reads `decaf.taskEngine` from the
+ * current working directory's `package.json`.
+ */
+export function buildNestCommand(config: DecafCliConfig = {}): Command {
+  const command = new Command()
+    .name("nest")
+    .description("exposes various commands to help manage the nest integration");
+
+  command.addCommand(bootCommand);
+  command.addCommand(migrateCommand);
+  command.addCommand(exportApiCommand);
+  if (config.taskEngine === true) command.addCommand(taskCommand);
+
+  return command;
+}
 
 export default function nest() {
-  return nestCmd;
+  return buildNestCommand(readDecafConfig());
 }
