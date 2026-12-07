@@ -125,10 +125,10 @@
   "homepage": "https://github.com/decaf-ts/for-nest#readme",
   "devDependencies": {
     "@decaf-ts/cli": "^0.14.1",
-    "@decaf-ts/for-fabric": "^1.0.0",
-    "@decaf-ts/for-nano": "^1.0.0",
+    "@decaf-ts/for-fabric": "^1.1.0",
+    "@decaf-ts/for-nano": "^1.1.0",
     "@decaf-ts/for-testing": "^1.4.0",
-    "@decaf-ts/for-typeorm": "^1.0.0",
+    "@decaf-ts/for-typeorm": "^1.1.0",
     "@decaf-ts/utils": "^2.3.0",
     "@eslint/js": "^10.0.1",
     "@nestjs/cli": "^12.0.12",
@@ -147,11 +147,11 @@
     "typescript": "^6.0.3"
   },
   "dependencies": {
-    "@decaf-ts/core": "^1.0.0",
+    "@decaf-ts/core": "^1.1.0",
     "@decaf-ts/db-decorators": "^1.0.0",
     "@decaf-ts/decoration": "^1.0.0",
     "@decaf-ts/decorator-validation": "^1.26.1",
-    "@decaf-ts/for-http": "^1.0.0",
+    "@decaf-ts/for-http": "^1.2.0",
     "@decaf-ts/injectable-decorators": "^1.23.0",
     "@decaf-ts/logging": "^1.0.0",
     "@decaf-ts/transactional-decorators": "^1.0.0",
