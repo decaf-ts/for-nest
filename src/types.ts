@@ -71,6 +71,7 @@ export type DecafModuleOptions<
   autoControllers: boolean;
   autoServices?: boolean;
   controllerExposure?: Record<string, boolean | string[]>;
+  controllerFilter?: (model: Constructor<any>) => boolean;
   controllerConfig?: Record<string, ModelControllerFactoryConfig>;
   observerOptions?: ObserverEventsOptions;
   aggregations?: boolean;

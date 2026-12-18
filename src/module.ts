@@ -34,6 +34,7 @@ export class DecafModule {
           getModuleFor(flavour).forRoot(flavour, {
             autoServices,
             controllerExposure: options.controllerExposure,
+            controllerFilter: options.controllerFilter,
             controllerConfig: options.controllerConfig,
             aggregations: options.aggregations,
             idInUrl: options.idInUrl,

@@ -8,6 +8,40 @@ import { Metadata } from "@decaf-ts/decoration";
 import { DECAF_EXPOSE } from "../constants";
 import type { ModelControllerFactoryConfig } from "@decaf-ts/for-http/server";
 
+export interface ModelControllerBuildOptions {
+  controllerExposure?: Record<string, boolean | string[]>;
+  controllerConfig?: Record<string, ModelControllerFactoryConfig>;
+  globalDefaults?: Partial<ModelControllerFactoryConfig>;
+  flavour?: string;
+}
+
+function isExposedValue(value: unknown, flavour?: string): boolean {
+  if (typeof value === "undefined") return true;
+  if (value === true) return true;
+  if (Array.isArray(value)) {
+    return typeof flavour === "string" && value.includes(flavour);
+  }
+  return false;
+}
+
+export function buildModelController(
+  model: ModelConstructor<any>,
+  options: ModelControllerBuildOptions = {}
+): ReturnType<typeof FromModelController.create> | undefined {
+  const override = options.controllerExposure?.[model.name];
+  const value =
+    typeof override !== "undefined"
+      ? override
+      : Metadata.get(model, Metadata.key(DECAF_EXPOSE));
+  if (!isExposedValue(value, options.flavour)) return undefined;
+  ModelService.forModel(model as any);
+  return FromModelController.create(
+    model,
+    options.controllerConfig,
+    options.globalDefaults
+  );
+}
+
 export function getModuleFor(flavour: string) {
   @Module({})
   class DecafModelModule {
@@ -31,11 +65,7 @@ export function getModuleFor(flavour: string) {
         typeof override !== "undefined"
           ? override
           : Metadata.get(model, Metadata.key(DECAF_EXPOSE));
-
-      if (typeof value === "undefined") return true;
-      if (value === true) return true;
-      if (Array.isArray(value)) return value.includes(flavour);
-      return false;
+      return isExposedValue(value, flavour);
     }
 
     static forRoot(
@@ -45,14 +75,11 @@ export function getModuleFor(flavour: string) {
       const log = this.log.for(this.forRoot);
       log.info(`Generating controllers for flavour...`);
 
-      const trackedModels = Adapter.models(flavour).filter((model) =>
-        this.isExposed(model, options.controllerExposure)
+      const trackedModels = Adapter.models(flavour).filter(
+        (model) =>
+          this.isExposed(model, options.controllerExposure) &&
+          (options.controllerFilter ? options.controllerFilter(model) : true)
       );
-
-      // Controllers always rely on a backing ModelService, even when Nest providers
-      // are not auto-registered. Warm the singleton registry here so shutdown can
-      // see the live services created for the generated controllers.
-      for (const model of trackedModels) ModelService.forModel(model as any);
 
       let modelServices: Provider[] = [];
       if (options.autoServices) {
@@ -71,9 +98,21 @@ export function getModuleFor(flavour: string) {
         globalDefaults.idInUrl = options.idInUrl;
       }
 
-      const controllers = trackedModels.map((model) =>
-        FromModelController.create(model, options.controllerConfig, globalDefaults)
-      );
+      const controllers = trackedModels
+        .map((model) =>
+          buildModelController(model, {
+            flavour,
+            controllerExposure: options.controllerExposure,
+            controllerConfig: options.controllerConfig,
+            globalDefaults,
+          })
+        )
+        .filter(
+          (
+            controller
+          ): controller is NonNullable<typeof controller> =>
+            controller !== undefined
+        );
       log.info(`Generated ${controllers.length} controllers`);
 
       return {

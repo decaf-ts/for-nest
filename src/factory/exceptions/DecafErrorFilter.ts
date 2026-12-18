@@ -117,9 +117,17 @@ export class DecafExceptionFilter implements ExceptionFilter {
       await this.logAuthAction(request, exception);
     }
 
-    response.status((exception as BaseError).code || statusCode).json({
-      status: (exception as BaseError).code || statusCode,
-      error: isProduction ? exception.name : exception.message,
+    const code = (exception as BaseError).code || statusCode;
+    // decaf `BaseError` subclasses never assign `this.name`, so it keeps
+    // `Error.name` ("Error"). Use the runtime class to recover the real error
+    // identity and emit the `[Name][code]` form the HttpAdapter client parses
+    // back into the same error class, masking the message in production.
+    const errorName =
+      (exception as any)?.constructor?.name || exception.name || "Error";
+
+    response.status(code).json({
+      status: code,
+      error: isProduction ? `[${errorName}][${code}]` : exception.message,
       timestamp: new Date().toISOString(),
       path: request.url,
       method: request.method,

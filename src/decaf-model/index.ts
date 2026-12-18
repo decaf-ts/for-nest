@@ -16,5 +16,9 @@ export {
   getApiDecorators,
   resolvePersistenceMethod,
 } from "./utils";
-export { getModuleFor } from "./DecafModelModule";
+export {
+  buildModelController,
+  getModuleFor,
+  type ModelControllerBuildOptions,
+} from "./DecafModelModule";
 export { FromModelController } from "./FromModelController";
