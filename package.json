@@ -47,10 +47,8 @@
   "sideEffects": [
     "./lib/esm/decoration.js",
     "./lib/esm/overrides/index.js",
-    "./lib/esm/overrides/overrides.js",
     "./lib/cjs/decoration.cjs",
-    "./lib/cjs/overrides/index.cjs",
-    "./lib/cjs/overrides/overrides.cjs"
+    "./lib/cjs/overrides/index.cjs"
   ],
   "scripts": {
     "do-install": "NPM_TOKEN=$(cat .npmtoken) npm install",
@@ -134,13 +132,11 @@
     "@nestjs/cli": "^12.0.12",
     "@nestjs/platform-express": "^12.4.0",
     "@nestjs/schematics": "^12.0.13",
-    "@nestjs/swagger": "^12.1.1",
     "@nestjs/testing": "^12.4.0",
     "@rollup/plugin-replace": "^6.0.3",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/lodash": "^4.17.27",
-    "commander": "^15.1.0",
     "eventsource": "^5.1.4",
     "supertest": "^7.3.2",
     "typed-array-buffer": "^1.0.3",
@@ -156,8 +152,15 @@
     "@decaf-ts/logging": "^1.0.0",
     "@decaf-ts/transactional-decorators": "^1.0.0",
     "@nestjs/common": "^12.4.0",
+    "@nestjs/core": "^12.4.0",
+    "@nestjs/swagger": "^12.1.1",
     "lodash": "^4.18.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
     "yaml": "^2.9.1"
+  },
+  "optionalDependencies": {
+    "commander": "^15.1.0"
   },
   "overrides": {
     "@decaf-ts/core": "$@decaf-ts/core",

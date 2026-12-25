@@ -23,7 +23,8 @@ import {
 import { Model } from "@decaf-ts/decorator-validation";
 import { HttpVerbToDecorator } from "./decorators/utils";
 import { DecafModelController } from "../controllers";
-import { BaseError, InternalError } from "@decaf-ts/db-decorators";
+import { InternalError } from "@decaf-ts/db-decorators";
+import { toDecafError } from "@decaf-ts/for-http/server";
 
 const extractPathParams = (routePath: string): string[] => {
   return routePath
@@ -38,13 +39,6 @@ const apiParamSpec = (name: string): DecafApiProperty => ({
   required: true,
   type: String,
 });
-
-function toDecafError(error: unknown, fallbackMessage: string): BaseError {
-  if (error instanceof BaseError) return error;
-  return new InternalError(
-    error instanceof Error ? `${fallbackMessage}: ${error.message}` : fallbackMessage
-  );
-}
 
 export function getApiDecorators(
   methodName: string,

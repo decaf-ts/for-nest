@@ -1,7 +1,8 @@
 ![Banner](./workdocs/assets/decaf-logo.svg)
-## Typescript Template
 
-This repository is meant to provide an enterprise template for any standard Typescript project
+# decaf-ts/for-nest
+
+NestJS integration for decaf-ts: bootstrap Decaf persistence and model controllers, wire auth and the request pipeline, expose SSE observer events, run webhook delivery, and manage migrations/OpenAPI export through the Nest CLI.
 
 > Release docs refreshed on 2025-11-26. See [workdocs/reports/RELEASE_NOTES.md](./workdocs/reports/RELEASE_NOTES.md) for ticket summaries.
 
@@ -27,15 +28,31 @@ This repository is meant to provide an enterprise template for any standard Type
 
 Documentation available [here](https://decaf-ts.github.io/for-nest/)
 
-Minimal size: 17 KB kb gzipped
+Minimal size: 157.2 KB kb gzipped
 
 
 ### Description
 
-No one needs the hassle of setting up new repos every time.
+`@decaf-ts/for-nest` turns decaf-ts persistence and auth primitives into NestJS modules, controllers, interceptors, and request-scoped context. It is built on the framework-agnostic server layer of `@decaf-ts/for-http/server`.
 
-Now you can create new repositories from this template and enjoy having everything set up for you.
+## Package exports
 
+| Subpath | Purpose |
+|---|---|
+| `@decaf-ts/for-nest` | Main runtime: `DecafModule`, `DecafCoreModule`, auth module/interceptors/decorators, generated model controllers, request pipeline, SSE events module, exception filter, OpenAPI bootstrap, and Nest parameter-injection decorators. |
+| `@decaf-ts/for-nest/webhooks` | `DecafWebhookModule` plus webhook action controllers and options. Not re-exported from the package root. |
+| `@decaf-ts/for-nest/cli` | The `nest` CLI command group (`boot`, `migrate`, `export-api`, and opt-in task commands). |
+
+## Main building blocks
+
+- **`DecafModule.forRootAsync(options)`** boots persistence from adapter tuples `[AdapterClass, config, ...args, transformer?]`, registers the request pipeline, and when `autoControllers` is enabled generates controllers per adapter flavour via `getModuleFor(flavour).forRoot(...)`.
+- **Model controllers** (`FromModelController`, `ModelControllerFactory`, `@expose`, `@controllerConfig`) derive CRUD/bulk/statement/query/grouping routes from model metadata. Exposure is resolved from `controllerExposure[modelName]` first, then `@expose(...flavours)`; models default to exposed. Per-model config merges `globalDefaults` (`aggregations: false`), `@controllerConfig(...)`, then `controllerConfig[modelName]`.
+- **Auth**: `DecafAuthModule.forRoot({ global, handler, logAccess })` installs `AuthMiddleware` on all routes and optionally `AuthInterceptor` as a global `APP_INTERCEPTOR`; `@Auth(model?)`, `@Public()`, `@RequireRoles(...)`, and `@RequireNamespaces(...)` decorate controllers/routes. Concrete handlers extend the base `AuthHandler` from `@decaf-ts/for-http/server` (or the built-in `DecafAuthHandler`) and implement `requestFromContext`, `extractFromRequest`, and `isPublicRequest`.
+- **Request pipeline**: `DecafRequestContext` (request-scoped context with generated `uuid`, headers, `put(...)` overrides), `DecafRequestHandler` implementations run by `DecafHandlerExecutor`, `contextualizeRequestContext(...)`, and `DecafResponseInterceptor` for response context propagation.
+- **SSE events**: `DecafStreamModule.forFlavours(flavours, path?, options?)` exposes `EventsController` (`@Sse()` and `@Sse("/:model")`) and, with `subscriptionMode: true`, `EventsSubscriptionController` (`POST /subscribe`, `POST /unsubscribe`) backed by `ObserverSubscriptionRegistry`. `DecafModule.forRootAsync` mounts it automatically when `observerOptions.enableObserverEvents` is true.
+- **Webhooks** (`@decaf-ts/for-nest/webhooks`): `DecafWebhookModule.forRootAsync(options)` boots dedicated webhook persistence, generates controllers for `WebhookSubscription`, `WebhookEventRecord`, and `WebhookDelivery`, and registers action endpoints for subscription deactivate/reactivate and event replay.
+- **Errors/logging/bootstrap**: `DecafExceptionFilter`, `NestBootstraper` (fluent CORS, Helmet, Swagger/OpenAPI, pipes, filters, interceptors, `start`), and logging integration through `toNestLoggerService` from `@decaf-ts/integrations/nest/pino`.
+- **CLI**: `decaf nest boot`, `decaf nest migrate`, `decaf nest export-api`, plus the opt-in `decaf nest task` group when `package.json` sets `decaf.taskEngine: true`.
 
 
 ### How to Use
@@ -54,6 +71,10 @@ Now you can create new repositories from this template and enjoy having everythi
 
 ---
 
+## Dependencies
+
+`@decaf-ts/for-nest` declares its NestJS runtime peers as direct dependencies (`@nestjs/common`, `@nestjs/core`, `@nestjs/swagger`, `reflect-metadata`, `rxjs`) alongside `lodash`, `yaml`, and the Decaf packages. `commander` is in `optionalDependencies` and is only needed for CLI workflows. If your application uses a different NestJS version, install matching `@nestjs/common` / `@nestjs/swagger` / `reflect-metadata` versions at the app root; the package manager will deduplicate them.
+
 ## Module Configuration
 
 ### `DecafModule.forRootAsync(options)`
@@ -65,7 +86,7 @@ import { DecafModule } from "@decaf-ts/for-nest";
 
 @Module({
   imports: [
-    DecafModule.forRootAsync({
+    await DecafModule.forRootAsync({
       conf: [
         [FabricClientAdapter, fabricConfig, new FabricTransformer()],
         [TypeORMAdapter, pgConfig, new TypeORMTransformer()],
@@ -88,7 +109,7 @@ export class AppModule {}
 
 | Option | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `conf` | `[Constructor<Adapter>, ConfigOf<Adapter>, ...any[], Transformer?][]` | Yes | — | Array of adapter tuples: `[AdapterClass, adapterConfig, ...args, transformer?]`. The trailing transformer (instance or constructor) maps request context fields to adapter-specific keys. If omitted, the adapter's registered `@requestToContextTransformer` is used. |
+| `conf` | `[Constructor<Adapter>, ConfigOf<Adapter>, ...any[], Transformer?][]` | Yes | — | Array of adapter tuples: `[AdapterClass, adapterConfig, ...args, transformer?]`. The trailing transformer (instance or constructor) maps request context fields to adapter-specific keys. If omitted, the flavour's registered `@requestToContextTransformer` is used; boot fails with `InternalError` when neither is available. |
 | `autoControllers` | `boolean` | Yes | — | When `true`, auto-generates CRUD controllers for all models registered to each adapter flavour. |
 | `autoServices` | `boolean` | No | `false` | When `true`, generates a `ModelService` provider for every tracked model (injectable as `${ModelName}Service`). |
 | `aggregations` | `boolean` | No | `true` | When `false`, disables grouping/aggregation routes globally by setting `allowGroupingQueries: false` as a `globalDefaults` override. |
@@ -98,6 +119,8 @@ export class AppModule {}
 | `handlers` | `Type<DecafRequestHandler>[]` | No | `[]` | Request handlers executed by `DecafHandlerExecutor` before the controller method. Each handler receives `(context, req, res)`. |
 | `initialization` | `() => Promise<void>` | No | — | Called once after persistence boots but before the Nest module finishes initializing. Use for `Service.boot()` or similar setup. |
 | `alias` | `string` | No | — | Optional adapter alias for multi-instance scenarios. |
+| `idInUrl` | `boolean` | No | `false` | Default for every generated controller: create uses `POST /<table>/<pk...>` instead of `POST /<table>`. Must match the HTTP client's `HttpConfig.idInUrl`. Per-model override via `@controllerConfig({ idInUrl })` or `controllerConfig[modelName]`. |
+| `controllerFilter` | `(model: Constructor<any>) => boolean` | No | — | Additional per-model filter applied when selecting models for generated controllers. |
 
 #### `ModelControllerFactoryConfig`
 
@@ -109,9 +132,10 @@ Per-controller knobs merged in this priority order (later wins):
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `allowStatementlessQuery` | `boolean` | `false` | Allows `@query()` methods without a matching `@statement()` to be exposed as GET routes. |
+| `idInUrl` | `boolean` | `false` | Create uses `POST /<table>/<pk...>` instead of the REST default `POST /<table>`. Must match the HTTP client's `HttpConfig.idInUrl`. |
+| `allowStatementlessQuery` | `boolean` | `true` | Adds complex query routes discovered from `@query`/`@route` metadata. Set to `false` to keep only the built-in CRUD/bulk/statement/find/page/listBy routes. |
 | `allowGroupingQueries` | `boolean \| GroupingQueryFlags` | `true` | Enables or fine-tunes aggregation endpoints (`count`, `avg`, `max`, `min`, `sum`, `distinct`, `group`). Set to `false` to hide all aggregation routes. |
-| `allowBulkStatement` | `boolean \| BulkStatementFlags` | `false` | Enables or fine-tunes bulk CRUD routes (`bulk` path: GET=readAll, PUT=updateAll, DELETE=deleteAll). |
+| `allowBulkStatement` | `boolean \| BulkStatementFlags` | `true` | Enables or fine-tunes bulk CRUD routes on the `bulk` path (`POST`=createAll, `GET`=readAll, `PUT`=updateAll, `DELETE`=deleteAll). |
 | `auth` | `AuthConfig` | — | Per-controller auth configuration. See [AuthConfig](#authconfig) below. |
 
 **`GroupingQueryFlags`**: `{ count?: boolean; avg?: boolean; max?: boolean; min?: boolean; sum?: boolean; distinct?: boolean; group?: boolean }`
@@ -139,6 +163,8 @@ If `auth` is omitted, `@Auth(Model)` is applied by default (requires authenticat
 | `enableObserverEvents` | `boolean` | `false` | Enables SSE stream events globally. |
 | `observerFlavours` | `any[]` | all registered | List of adapter flavours that will emit stream events. |
 | `observerApiPath` | `string` | `"/events"` | SSE endpoint path. |
+| `subscriptionMode` | `boolean` | `false` | Enables explicit `POST /subscribe` and `POST /unsubscribe` endpoints and per-subscriber topic filtering. Broadcast remains the default. |
+| `authenticate` | `boolean` | `false` | Runs the auth handler on the SSE stream and subscribe/unsubscribe endpoints; rejected streams get the auth error status (e.g. 401). |
 
 ---
 
@@ -146,7 +172,7 @@ If `auth` is omitted, `@Auth(Model)` is applied by default (requires authenticat
 
 ### `DecafAuthModule.forRoot(options)`
 
-Optional standalone module for registering auth wiring independently of `DecafCoreModule`.
+Optional standalone module for registering auth wiring independently of `DecafCoreModule`. `DecafModuleOptions` has no auth field: auth is always wired through `DecafAuthModule` or manual providers as shown below.
 
 ```ts
 import { DecafAuthModule } from "@decaf-ts/for-nest";
@@ -169,7 +195,8 @@ export class AppModule {}
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `global` | `boolean` | `false` | When `true`, registers `AuthInterceptor` as a global `APP_INTERCEPTOR` (via `useExisting`) and marks the module as `@Global()`. When `false`, `AuthInterceptor` is provided but only activated on routes decorated with `@Auth()` or `@RequireRoles()`. |
-| `handler` | `Type<AuthHandler>` | — | Concrete auth handler class. Registered both as itself and under the `AUTH_HANDLER` token. |
+| `handler` | `Type<AuthHandler>` | — | Concrete auth handler class. Registered under the `AUTH_HANDLER` token (and as itself). |
+| `logAccess` | `boolean` | `false` | Sets `logAccess = true` on the registered handler so it emits OCSF-style auth action logs (class_uid 3001/3002) via the logger `action()` API. |
 
 ### Manual Auth Wiring (without `DecafAuthModule`)
 
@@ -237,43 +264,55 @@ Namespace-scope counterpart to `@RequireRoles(...)`. Requires the user to have a
 listTenantData() {}
 ```
 
-### `@SkipFabricIdentity()` *(application-specific)*
-
-Application-level decorator (e.g. in ew-backend) that sets metadata to skip Fabric identity re-enrollment for specific routes. Not part of `for-nest`.
-
----
-
 ## Auth Handler
 
 ### `AuthHandler<EC, C, D>`
 
-Abstract base class from `@decaf-ts/for-http/server`. Concrete handlers extend it and override:
+Abstract base class from `@decaf-ts/for-http/server`. The Nest alias `AuthHandler` exported as a type from `@decaf-ts/for-nest` narrows `EC` to `ExecutionContext` and `C` to `DecafRequestContext`; concrete handlers extend the base class and implement:
 
 | Method | Required | Description |
 |---|---|---|
-| `extractFromAuth(ctx: EC): D \| Promise<D>` | Yes | Pulls auth data (user, roles, organization) from the platform execution context. MUST throw `AuthorizationError` when unauthenticated. |
-| `bindToContext(ctx: C, data: D)` | Yes* | Binds auth data to the request context. Default implementation calls `ctx.accumulate(data)`. Override to add adapter-specific keys (e.g. `UUID`, `organization`). |
-| `validate(data, routeRoles, routeNamespaces, skipModelNamespaces, model, ...args)` | No | Default validates route roles, route namespaces, model-level roles, and model-level namespaces (from `@namespace()`). Override for custom logic. |
-
-\* The default `bindToContext` exists but every concrete handler typically overrides it.
+| `requestFromContext(ctx: EC): AuthRequestLike` | Yes | Pulls the platform request from the execution context (`ctx.switchToHttp().getRequest()` in Nest). |
+| `extractFromRequest(request: AuthRequestLike): D \| Promise<D>` | Yes | Turns the request into auth data (user, roles, namespaces, organization). MUST throw `AuthorizationError` when unauthenticated. |
+| `isPublicRequest(request: AuthRequestLike): boolean` | Yes | Skips auth entirely for open routes. |
+| `parseFromRequest(request)` | No | Parses auth data early; defaults to `extractFromRequest`. |
+| `validateAuth(data, request)` | No | Provider-specific verification hook (e.g. JWT signature check). |
+| `bindToContext(ctx: C, data: D)` | No | Binds auth data to the request context. Default calls `ctx.accumulate(data)`. |
+| `validate(data, routeRoles, routeNamespaces, skipModelNamespaces, model, ...args)` | No | Default validates route roles/namespaces and model-level roles/namespaces (from `@roles()` / `@namespace()`). |
+| `inspect(request, ctx?)` / `prime(request, ctx)` | No | Parses → verifies → marks `verified` → binds context. `authorize(...)` calls `prime(...)` before validating claims. |
 
 ```ts
-import { AuthHandler } from "@decaf-ts/for-nest";
+import { AuthHandler, type AuthData, type AuthRequestLike } from "@decaf-ts/for-http/server";
 import { AuthorizationError } from "@decaf-ts/core";
+import type { ExecutionContext } from "@nestjs/common";
+import type { DecafRequestContext } from "@decaf-ts/for-nest";
 
-class CustomAuthHandler extends AuthHandler {
-  protected extractFromAuth(ctx: ExecutionContext) {
-    const req = ctx.switchToHttp().getRequest();
-    const token = req.headers.authorization?.split(" ")[1];
-    if (!token) throw new AuthorizationError("Unauthenticated");
-    return { user: "alice", roles: ["admin"] };
+class CustomAuthHandler extends AuthHandler<
+  ExecutionContext,
+  DecafRequestContext,
+  AuthData
+> {
+  protected requestFromContext(ctx: ExecutionContext): AuthRequestLike {
+    return ctx.switchToHttp().getRequest();
   }
 
-  protected bindToContext(ctx: DecafRequestContext, data: AuthData) {
-    ctx.accumulate({ UUID: data.user, user: data.user });
+  protected override isPublicRequest(): boolean {
+    return false;
+  }
+
+  protected extractFromRequest(request: AuthRequestLike): AuthData {
+    const token = request.headers?.authorization?.split(" ")[1];
+    if (!token) throw new AuthorizationError("Unauthenticated");
+    return { user: token, roles: [token] };
+  }
+
+  protected override bindToContext(ctx: DecafRequestContext, data: AuthData) {
+    ctx.accumulate({ UUID: data.user, user: data.user, roles: data.roles });
   }
 }
 ```
+
+`authorize(executionContext, model, requiredRoles, requiredNamespaces?, skipModelNamespaces?, ...args)` passes the request context last. Prefer extending the concrete `DecafAuthHandler` (which implements the bearer-role defaults) unless you need a different identity source.
 
 ## Namespace authorization
 
@@ -281,9 +320,14 @@ Use the `namespace(...)` decorator exported from `@decaf-ts/integrations/nest` o
 
 ```ts
 import { namespace } from "@decaf-ts/integrations/nest";
+import { Model, type ModelArg } from "@decaf-ts/decorator-validation";
 
 @namespace(["tenant:acme", "org:engineering"])
-class Product extends Model {}
+class Product extends Model {
+  constructor(arg?: ModelArg<Product>) {
+    super(arg);
+  }
+}
 ```
 
 Route-level namespace guards can be layered with `@RequireNamespaces(...)` and skipped at the model level with `skipModelNamespaces: true` in `AuthConfig`.
@@ -296,26 +340,108 @@ Route-level namespace guards can be layered with `@RequireNamespaces(...)` and s
 | `roles` | `string[]` | Roles granted to the user. |
 | `namespaces` | `string[]` | Namespace scopes granted to the user. |
 | `organization` | `string` | Organization / tenant / MSP. |
+| `verified` | `boolean` | Set to `true` only after the verifying path succeeds; contexts bound from a decode-only parse carry `verified: false`. |
 
 ---
 
 ## Auth Interceptor Flow
 
 ```
-Request → AuthInterceptor → DecafRequestHandlerInterceptor → Controller
+AuthMiddleware (prime) → DecafRequestHandlerInterceptor → AuthInterceptor → Controller
 ```
 
-1. **`AuthInterceptor`** (request-scoped):
+1. **`AuthMiddleware`** (applied globally by `DecafAuthModule.configure`):
+   - Retrieves/creates the request context and best-effort `prime`s the auth handler so the verified principal is bound before controller work. Route-level authorization still runs below.
+
+2. **`DecafRequestHandlerInterceptor`** (request-scoped, registered by `DecafCoreModule`):
+   - Runs before the route-level `AuthInterceptor` (verified by `tests/e2e/AuthExecutionOrder.e2e.ts`).
+   - Calls `contextualize(req)` — accumulates `headers`, `logger`, `timestamp`, `operation` into the request context.
+   - Calls `executor.exec(req, res)` — runs all registered `DecafRequestHandler` instances in sequence.
+
+3. **`AuthInterceptor`** (request-scoped, attached by `@Auth`, `@RequireRoles`, `@RequireNamespaces`, or registered globally via `DecafAuthModule.forRoot({ global: true })`):
    - Reads `IS_PUBLIC_KEY` — if `true`, skips auth.
    - Reads `AUTH_META_KEY` (model name), `REQUIRED_ROLES_KEY` (route roles), and `REQUIRED_NAMESPACES_KEY` (route namespaces).
    - Reads `SKIP_MODEL_ROLES_KEY` and `SKIP_MODEL_NAMESPACES_KEY` to selectively skip model-level role or namespace checks.
    - Calls `authHandler.authorize(ctx, effectiveModel, requiredRoles, requiredNamespaces, skipModelNamespaces, requestContext)`.
    - Runs `applyTransformers()` — iterates `Adapter.flavoursToTransform()`, instantiates each `RequestToContextTransformer` if needed, calls `transformer.from(requestContext)`, and accumulates the result.
-   - Enriches the logger with `user` / `organization` if present.
+   - The auth handler (`prime` → `bindRequestContext`) binds auth data plus logger metadata (`ip`, `user`, `organization`, session) into the request context.
 
-2. **`DecafRequestHandlerInterceptor`** (request-scoped, registered by `DecafCoreModule`):
-   - Calls `contextualize(req)` — accumulates `headers`, `logger`, `timestamp`, `operation` into the request context.
-   - Calls `executor.exec(req, res)` — runs all registered `DecafRequestHandler` instances in sequence.
+## Generated controllers, events, and injection
+
+### Auto-generated model controllers
+
+`DecafModule.forRootAsync({ autoControllers: true, ... })` builds one controller per exposed model and flavour. Control exposure and behavior with `controllerExposure` / `controllerConfig` or per-model decorators.
+
+```ts
+import { column, pk, table } from "@decaf-ts/core";
+import { Model, model, type ModelArg } from "@decaf-ts/decorator-validation";
+import { controllerConfig, expose, FromModelController } from "@decaf-ts/for-nest";
+
+@table("products")
+@model()
+@expose() // expose on all flavours; @expose("type-orm") restricts to a flavour
+@controllerConfig({
+  allowBulkStatement: { create: true, read: true, update: false, delete: true },
+  auth: { roles: ["writer"] },
+})
+class Product extends Model {
+  @pk() id!: string;
+  @column() name!: string;
+
+  constructor(arg?: ModelArg<Product>) {
+    super(arg);
+  }
+}
+
+// Materialize the controller class yourself when you do not use autoControllers.
+const ProductController = FromModelController.create(Product);
+```
+
+`getModuleFor(flavour).forRoot(flavour, options)` is the per-flavour module generator `DecafModule` uses internally. `FromModelController.createQueryRoutesFromRepository(repo)` builds a controller for `@query`/`@route` repository metadata.
+
+### SSE observer events
+
+`DecafModule.forRootAsync` mounts `DecafStreamModule` automatically when `observerOptions.enableObserverEvents` is set. You can also mount it explicitly:
+
+```ts
+import { Module } from "@nestjs/common";
+import { DecafStreamModule } from "@decaf-ts/for-nest";
+
+@Module({
+  imports: [
+    DecafStreamModule.forFlavours(["nano", "type-orm"], "/events", {
+      subscriptionMode: true, // adds POST /events/subscribe and /events/unsubscribe
+      authenticate: true, // runs the auth handler on the streams and subscription routes
+    }),
+  ],
+})
+export class EventsModule {}
+```
+
+`EventsController` serves `GET /events` (`@Sse()`) and `GET /events/:model` (`@Sse("/:model")`). In subscription mode `EventsSubscriptionController` adds `POST /events/subscribe` and `POST /events/unsubscribe`, backed by `ObserverSubscriptionRegistry`.
+
+### Constructor injection
+
+Nest parameter decorators `@Service(...)` and `@Repository(...)` resolve Decaf services and repositories into Nest constructors; they are different from the core `@service`/`@repository` decorators.
+
+```ts
+import { Injectable } from "@nestjs/common";
+import { ModelService, type Repo } from "@decaf-ts/core";
+import {
+  Repository as InjectRepository,
+  Service as InjectService,
+} from "@decaf-ts/for-nest";
+
+@Injectable()
+class ProductUseCase {
+  constructor(
+    @InjectService(Product)
+    private readonly products: ModelService<Product>,
+    @InjectRepository(Product, "type-orm")
+    private readonly repo: Repo<Product>
+  ) {}
+}
+```
 
 ---
 
@@ -326,19 +452,23 @@ Request → AuthInterceptor → DecafRequestHandlerInterceptor → Controller
 Standalone module for webhook delivery. Boots its own persistence layer (separate from `DecafModule`).
 
 ```ts
-import { DecafWebhookModule } from "@decaf-ts/for-nest";
+import { DecafWebhookModule } from "@decaf-ts/for-nest/webhooks";
+import { RamAdapter } from "@decaf-ts/core/ram";
+import { RamTransformer } from "@decaf-ts/for-http/server";
 
 @Module({
   imports: [
-    DecafWebhookModule.forRootAsync({
-      conf: [[NanoAdapter, couchConfig, new NanoTransformer()]],
-      webhookApiPath: "/webhooks",
+    await DecafWebhookModule.forRootAsync({
+      conf: [[RamAdapter, { UUID: "webhook-user" }, new RamTransformer()]],
+      webhookApiPath: "webhooks", // default
       handlers: [WebhookAuthHandler],
     }),
   ],
 })
 export class AppModule {}
 ```
+
+`DecafWebhookModule` is exported from the `@decaf-ts/for-nest/webhooks` subpath, not from the package root. `DecafWebhookModule.forRoot(...)` is an alias of `forRootAsync(...)`. The action routes are `POST /<webhookApiPath>/webhook-subscriptions/:id/deactivate|reactivate` and `POST /<webhookApiPath>/webhook-events/:id/replay`.
 
 #### `DecafWebhookModuleOptions`
 
@@ -353,23 +483,7 @@ export class AppModule {}
 
 ## Migration execution
 
-`DecafCoreModule.migrate` wraps `MigrationService.migrateAdapters` once the persistence layer is ready. Use it to orchestrate upgrades across the adapters you boot in `DecafCoreModule.bootPersistence`.
-
-```ts
-const migrations = await DecafCoreModule.migrate({
-  flavours: ["nano", "type-orm"],
-  taskMode: true,
-  taskService,
-});
-
-for (const migration of migrations) {
-  await migration.track();
-}
-```
-
-Passing `taskMode: true` causes each semver bump to become a tracked `CompositeTask`. Boot a dedicated `RamAdapter` and `TaskService` (never share the task engine alias with migrating adapters) before calling `migrate`, and make sure your version handlers (`retrieveLastVersion` / `setCurrentVersion`) live inside the module that owns the adapter.
-
-From the CLI, the same flow is exposed as `npx decaf nest migrate`. Example:
+Migrations are executed through the `nest migrate` CLI command, which boots the Nest app module headlessly (`NestFactory.create` + `app.init()`), collects the booted adapters, and calls `MigrationService.migrateAdapters(...)` followed by `migrationService.track()`. `runMigrations()` in `@decaf-ts/for-nest` is a no-op kept for API parity.
 
 ```bash
 npx decaf nest migrate \
@@ -377,33 +491,28 @@ npx decaf nest migrate \
   --flavour nano,type-orm \
   --to 1.2.0 \
   --task-mode \
-  --dry-run=false
+  --version-dir ./data/migrations
 ```
 
-The application bootstrap path is exposed as `npx decaf nest boot`. It delegates
-to `lib/main`, so a Docker image can keep the CLI as the single entrypoint while
-still reusing the same binary for `migrate` and `export-api`.
+Flags:
+- `--input <path>` — app module (TS or compiled). Defaults to `./src/app.module.ts` (or package.json `decaf.migration.input`).
+- `--to <version>` — target semver version. Defaults to `package.json` `version` or `0.0.0`.
+- `--flavour <list>` / `--adapter <list>` — comma-separated flavour/alias filter; falls back to `package.json` `decaf.migration.flavour(s)`.
+- `--task-mode [Boolean]` — run each migration through the task engine; requires a registered `@service(TaskModel)` `TaskService`.
+- `--dry-run [Boolean]` — passes `dryRun` to `MigrationService.migrateAdapters` (kept for compatibility; does not skip persistence).
+- `--version-dir <dir>` — persists per-adapter last-migrated versions to `<dir>/<alias>.migration.version` and skips already-applied versions on restart. Without it, every run re-applies all migrations up to `--to`.
+- `--reference <refs>` — comma-separated migration references to run regardless of version range (one-off/zero-day migrations).
 
-```bash
-npx decaf nest boot --help
-```
-
-`DecafCoreModule.migrate` consults the migration handlers you registered per flavour (`retrieveLastVersion`/`setCurrentVersion`) so it always knows the current persisted head before building the execution plan. When `taskMode` is enabled each version is enqueued as a tracked `CompositeTask`; immediately after each task resolves `MigrationService.track()` calls `setCurrentVersion` for that version so the stored `currentVersion` equals the last fully applied hop. Failed tasks leave the version untouched, allowing `MigrationService.retry(taskId)` (optionally observed via `taskService.track(id)`) to reset the `TaskModel` to `PENDING`, clear its error/lease metadata, and replay only the incomplete version before proceeding.
-
-In inline (non-task) mode the version marker updates only once after the entire batch completes, whereas task mode updates after each version so the next run always resumes at the correct semantic boundary even if an earlier version already succeeded. Specify `toVersion` (CLI `--to`) to define your goal; `MigrationService` filters migrations to those whose normalized versions fall strictly between the persisted `currentVersion` and the requested target so every run progressively walks the system through its lifecycle.
+With `taskMode: true`, the task service must be registered in the Nest app and its adapter is excluded from the migration target list. Each semver bump becomes a tracked `CompositeTask`; `MigrationService.track()` calls `setCurrentVersion` after each completed version so the stored version advances per hop. Failed tasks leave the version untouched; `MigrationService.retry(taskId)` resets the `TaskModel` to `PENDING`, clears error/lease metadata, and replays only the incomplete version. In inline (non-task) mode the version marker updates once after the whole batch completes.
 
 Control precedence through the `@migration` decorator:
 
 - `reference`: the canonical label (typically semver) used in logs and dependency hints.
-- `precedence`: point to another migration (constructor, token, or object) to force ordering between migrations with identical version/flavour.
+- `precedence`: point to another migration to force ordering between migrations sharing version/flavour.
 - `flavour`: restricts the migration to a given adapter flavour (`"nano"`, `"type-orm"`, `"hlf-fabric"`, ...).
-- `rules`: async predicates `(qr, adapter, ctx)` that gate execution; if a rule returns `false` the migration is skipped without failing the run.
+- `rules`: async predicates that gate execution; returning `false` skips the migration without failing the run.
 
-Keep your TaskEngine on a `RamAdapter` alias that never overlaps the adapters being migrated so lease metadata stays isolated, and let `MigrationService` track each version to ensure `currentVersion` only advances after a migration succeeds.
-
-The CLI boots the Nest context without opening HTTP ports, creates a `RamAdapter` task engine (`decaf-cli-task-engine`), attaches the logger to every queued migration tracker, and waits on `migration.track()` before shutting down the task service, adapter, and Nest app. CLI flags always win over `decaf.migration` entries inside `package.json`. `--dry-run` remains a compatibility flag and no longer skips persistence.
-
-Refer to the [CLI module](../cli/workdocs/5-HowToUse.md) for how to boot the command runner; this migration command is implemented inside `for-nest` and reuses the `DecafCoreModule.migrate` wiring described above.
+The CLI reads `decaf.migration` from `package.json` as defaults; CLI flags win. The application bootstrap path is exposed as `npx decaf nest boot`, which delegates to `./lib/main` (so a Docker image can keep the CLI as the single entrypoint). `npx decaf nest export-api` extracts the OpenAPI document; see the CLI section below.
 
 ## Logging
 
@@ -448,6 +557,21 @@ The `nest` command group exposes `boot`, `migrate`, and `export-api`, which are 
 
 With the key absent or falsy, `npx decaf nest task` is not available. The setting is read from the `package.json` in the current working directory; a missing, unreadable, or invalid `package.json` is treated as `taskEngine: false`.
 
+## FAQ / Known issues
+
+- **Import order**: import `@decaf-ts/for-nest` (the package root) before using its modules/decorators. The root loads decoration/override side effects and allows metadata re-registration.
+- **`DecafModule.forRootAsync` returns a Promise**: always `await` it when building `imports`.
+- **Where is `DecafWebhookModule`?** Import from `@decaf-ts/for-nest/webhooks`; the root `index.ts` does not export `./webhooks`.
+- **Auth does not work just by decorating routes**: `@Auth()`/`@RequireRoles()` reference `AuthInterceptor`, which needs `DecafAuthModule` (or manual providers for `AuthInterceptor` + `AUTH_HANDLER`) to resolve it. `DecafAuthModule.forRoot({ global: true })` registers the interceptor application-wide; without it, it only runs on routes decorated with `@Auth()`/`@RequireRoles()`.
+- **`AuthHandler` import**: `@decaf-ts/for-nest` re-exports `AuthHandler` only as a type alias (`AuthHandlerBase` alias). To extend it as a class, import `AuthHandler` from `@decaf-ts/for-http/server`, or extend the concrete `DecafAuthHandler` from `@decaf-ts/for-nest`.
+- **Auth handler constructors are protected**: `AuthHandler` inherits a protected constructor from `LoggedClass`, so a subclass without an explicit constructor has a protected constructor too and is rejected by `Type<AuthHandler>` / `new` under strict TypeScript. Declare `constructor() { super(); }` in concrete handlers passed to `DecafAuthModule.forRoot({ handler })`.
+- **Controller exposure**: `controllerExposure` is keyed by **model name** (`Record<string, boolean | string[]>`); the value is `true`/`false` or an array of allowed flavours. The `@expose()` decorator takes flavour names (`@expose()`, `@expose("type-orm")`), not `true`.
+- **Default controller surface**: `allowStatementlessQuery`, `allowGroupingQueries`, and `allowBulkStatement` all default to `true`; set them to `false` (or pass per-query/per-operation flags) to trim routes. `aggregations: false` disables grouping globally.
+- **`skipModelRoles`**: setting it passes `undefined` as the model to `authorize`, which skips both model-level role and namespace resolution; use `skipModelNamespaces` for namespace-only skipping.
+- **Migrations**: there is no `DecafCoreModule.migrate` method. Run migrations with `decaf nest migrate` (or call `MigrationService.migrateAdapters` yourself), and pass `--version-dir` to avoid re-applying versions on every run.
+- **CLI task commands missing**: `decaf nest task ...` is only registered when the project `package.json` has `decaf.taskEngine: true`.
+- **`NestBootstraper.enableLogger` and decaf loggers**: it accepts a Nest `LoggerService`/`Logger`. To hand it a decaf logger, adapt first with `toNestLoggerService` from `@decaf-ts/integrations/nest/pino`.
+
 ## Coding Principles
 
 - group similar functionality in folders (analog to namespaces but without any namespace declaration)
@@ -471,7 +595,10 @@ Stay aligned with the automated release pipeline by reviewing [Release Notes](./
 
 ### Related
 
+[![Readme Card](https://github-readme-stats.vercel.app/api/pin/?username=decaf-ts&repo=for-http)](https://github.com/decaf-ts/for-http)
+[![Readme Card](https://github-readme-stats.vercel.app/api/pin/?username=decaf-ts&repo=for-express)](https://github.com/decaf-ts/for-express)
 [![Readme Card](https://github-readme-stats.vercel.app/api/pin/?username=decaf-ts&repo=ts-workspace)](https://github.com/decaf-ts/ts-workspace)
+
 
 ### Social
 
@@ -489,15 +616,15 @@ Stay aligned with the automated release pipeline by reviewing [Release Notes](./
 
 ## Getting help
 
-If you have bug reports, questions or suggestions please [create a new issue](https://github.com/decaf-ts/ts-workspace/issues/new/choose).
+If you have bug reports, questions or suggestions please [create a new issue](https://github.com/decaf-ts/for-nest/issues/new/choose).
 
 ## Contributing
 
-I am grateful for any contributions made to this project. Please read [this](./workdocs/98-Contributing.md) to get started.
+I am grateful for any contributions made to this project. Please read [this](./workdocs/tutorials/Contributing.md) to get started.
 
 ## Supporting
 
-The first and easiest way you can support it is by [Contributing](./workdocs/98-Contributing.md). Even just finding a typo in the documentation is important.
+The first and easiest way you can support it is by [Contributing](./workdocs/tutorials/Contributing.md). Even just finding a typo in the documentation is important.
 
 Financial support is always welcome and helps keep both me and the project alive and healthy.
 

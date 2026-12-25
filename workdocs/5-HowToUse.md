@@ -14,6 +14,10 @@
 
 ---
 
+## Dependencies
+
+`@decaf-ts/for-nest` declares its NestJS runtime peers as direct dependencies (`@nestjs/common`, `@nestjs/core`, `@nestjs/swagger`, `reflect-metadata`, `rxjs`) alongside `lodash`, `yaml`, and the Decaf packages. `commander` is in `optionalDependencies` and is only needed for CLI workflows. If your application uses a different NestJS version, install matching `@nestjs/common` / `@nestjs/swagger` / `reflect-metadata` versions at the app root; the package manager will deduplicate them.
+
 ## Module Configuration
 
 ### `DecafModule.forRootAsync(options)`

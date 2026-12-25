@@ -10,6 +10,10 @@ import { DecafExceptionFilter } from "./exceptions";
 import { SwaggerBuilder } from "./openapi";
 import { CorsOptions } from "@nestjs/common/interfaces/external/cors-options.interface";
 import { CorsError } from "./errors";
+import {
+  EnableLoggerOptions,
+  installNestBackedLogging,
+} from "./logging";
 
 /**
  * @description
@@ -151,12 +155,25 @@ export class NestBootstraper {
    * `NestBootstraper.initialize(app).enableLogger(toNestLoggerService(decafLogger))`
    * with the helper from `@decaf-ts/integrations/nest/pino`.
    *
+   * Optionally, `options.bridgeDecafLogging` installs decaf's logging bridge
+   * ({@link installNestBackedLogging}) so decaf task, engine and handler logs are
+   * forwarded to this Nest logger sink without double formatting. Bridging is
+   * opt-in and defaults to `false`, which preserves the existing behavior and
+   * never auto-wraps decaf loggers.
+   *
    * @param {Logger|LoggerService} [customLogger] - Optional custom Nest logger or logger service.
+   * @param {EnableLoggerOptions} [options={}] - Optional logger-bridging configuration; `bridgeDecafLogging` defaults to `false`.
    * @return {NestBootstraper} Returns the class for chaining.
    */
-  static enableLogger(customLogger?: Logger | LoggerService) {
+  static enableLogger(
+    customLogger?: Logger | LoggerService,
+    options: EnableLoggerOptions = {}
+  ) {
     this._logger = customLogger || new Logger("NestBootstrap");
     this.app.useLogger(this._logger);
+    if (options.bridgeDecafLogging) {
+      installNestBackedLogging(this._logger);
+    }
     return this;
   }
 

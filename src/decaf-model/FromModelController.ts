@@ -28,14 +28,10 @@ import {
   PersistenceKeys,
   PreparedStatementKeys,
   type Repo,
-  Repository,
-  Service,
 } from "@decaf-ts/core";
 import { Model, ModelConstructor } from "@decaf-ts/decorator-validation";
 import { Logging, toKebabCase } from "@decaf-ts/logging";
 import {
-  DBKeys,
-  BaseError,
   InternalError,
   OperationKeys,
 } from "@decaf-ts/db-decorators";
@@ -69,8 +65,11 @@ import {
   appendRouteGate,
   dedupeRouteGates,
   evaluateBootstrapRouteGates,
+  getRouteParametersFromModel as resolveModelRouteParameters,
   ModelControllerFactory,
+  resolvePersistence,
   routeGatesFor,
+  toDecafError,
   type ModelControllerFactoryConfig,
   type AuthConfig,
   type RouteGateMetadata,
@@ -83,30 +82,10 @@ import { FeatureFlagRouteGuard } from "../route-gates/FeatureFlagRouteGuard";
 export class FromModelController {
   private static readonly log = Logging.for(FromModelController.name);
 
-  private static toDecafError(
-    error: unknown,
-    fallbackMessage: string
-  ): BaseError {
-    if (error instanceof BaseError) return error;
-    return new InternalError(
-      error instanceof Error
-        ? `${fallbackMessage}: ${error.message}`
-        : fallbackMessage
-    );
-  }
-
   static getPersistence<T extends Model<boolean>>(
     ModelClazz: ModelConstructor<T>
   ): Repo<T> | ModelService<T> {
-    try {
-      return Service.get<ModelService<T>>(ModelClazz);
-    } catch (e: unknown) {
-      try {
-        return ModelService.getService(ModelClazz) as ModelService<T>;
-      } catch (e2: unknown) {
-        return Repository.forModel(ModelClazz) as Repo<T>;
-      }
-    }
+    return resolvePersistence(ModelClazz);
   }
 
   static createQueryRoutesFromRepository<T extends Model<boolean>>(
@@ -434,24 +413,12 @@ export class FromModelController {
     apiProperties: DecafApiProperty[];
     getPK: (...params: Array<string | number>) => string;
   } {
-    const pk = Model.pk(ModelClazz) as keyof Model<any>;
-    const composed = Metadata.get(
-      ModelClazz,
-      Metadata.key(DBKeys.COMPOSED, pk)
-    );
-    const composedKeys = composed?.args ?? [];
-
-    const uniqueKeys =
-      Array.isArray(composedKeys) && composedKeys.length > 0
-        ? Array.from(new Set([...composedKeys]))
-        : Array.from(new Set([pk]));
-
-    const description = Metadata.description(ModelClazz) ?? "";
-    const path = `:${uniqueKeys.join("/:")}`;
-    const apiProperties: DecafApiProperty[] = uniqueKeys.map((key) => {
+    const { path, description, keys, getPK } =
+      resolveModelRouteParameters(ModelClazz);
+    const apiProperties: DecafApiProperty[] = keys.map((key) => {
       return {
         name: key,
-        description: Metadata.description(ModelClazz, key),
+        description: Metadata.description(ModelClazz, key as keyof T),
         required: true,
         type: String,
       };
@@ -461,8 +428,7 @@ export class FromModelController {
       path,
       description,
       apiProperties,
-      getPK: (...params: Array<string | number>) =>
-        composed?.separator ? params.join(composed.separator) : params.join(""),
+      getPK,
     };
   }
 
@@ -995,7 +961,7 @@ export class FromModelController {
         );
       } catch (e: any) {
         if (log) log.error(`Custom query "${methodName}" failed`, e);
-        throw FromModelController.toDecafError(
+        throw toDecafError(
           e,
           `Custom query "${methodName}" failed`
         );
