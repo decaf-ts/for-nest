@@ -14,6 +14,48 @@
 
 ---
 
+## Runtime installation
+
+`@decaf-ts/for-nest` declares a `sideEffects` array for the package root entry
+files (`./lib/esm/index.js`, `./lib/cjs/index.cjs`) and for
+`./lib/esm/decoration.js`, `./lib/cjs/decoration.cjs`,
+`./lib/esm/route-gates/extension.js`, and
+`./lib/cjs/route-gates/extension.cjs`. The root entry files are included so
+bundlers such as esbuild 0.28.2 do not treat the barrel as side-effect-free and
+bypass its re-export chain; unused exports still tree-shake. Importing the
+package root eagerly and idempotently registers two framework `Decoration`
+registry extensions: the `@auth` framework decorator extension
+(`PersistenceKeys.AUTH`) and the feature-flag route-gate extension
+(`GATE_EXTENSION_KEY`). This makes hand-written controllers using
+`@featureFlag`/`@featureRoute` or core `@auth` fail closed even before
+`installForNest()` runs. Nothing else runs at import: the library version is
+not registered and all other Nest flavour extensions and `ModelBuilder` helpers
+remain install-triggered. The package exposes an idempotent facade that also
+installs the shared HTTP server extension pack:
+
+```ts
+import { installForNest, uninstallForNest } from "@decaf-ts/for-nest";
+
+installForNest(); // registers version, Nest decoration, webhook route gate, ModelBuilder helpers, installForHttp()
+uninstallForNest();
+```
+
+Nest module entrypoints (`DecafModule`, `DecafCoreModule`, bootstrappers, auth
+and model modules), decorators, and controllers call `installForNest()`
+automatically. It re-runs the idempotent decoration registration, installs the
+remaining Nest flavour extensions, the feature-flag route guard, and
+`ModelBuilder` `Auth`/`decorateClass`/`build` helpers, and calls
+`installForHttp()`. Call it once at bootstrap when you need `Model.hooks`,
+`Adapter.transformerFor`/`flavoursToTransform`, `Context.prototype.toResponse`,
+or `ModelBuilder` `Auth`/`decorateClass` helpers before any of those run. The
+class-decorator support (`decorateClass`/`build`) is shared with
+`@decaf-ts/for-express` through a cross-owner refcount: uninstalling one does
+not break the still-installed peer, and the last uninstall restores the
+original `build`. `uninstallForNest()` disposes the Nest installation, but the
+`Decoration` registry entries registered at import cannot be unregistered. The
+`@decaf-ts/for-http/server` entrypoint is side-effect free too; `installForNest()`
+calls `installForHttp()` internally.
+
 ## Dependencies
 
 `@decaf-ts/for-nest` declares its NestJS runtime peers as direct dependencies (`@nestjs/common`, `@nestjs/core`, `@nestjs/swagger`, `reflect-metadata`, `rxjs`) alongside `lodash`, `yaml`, and the Decaf packages. `commander` is in `optionalDependencies` and is only needed for CLI workflows. If your application uses a different NestJS version, install matching `@nestjs/common` / `@nestjs/swagger` / `reflect-metadata` versions at the app root; the package manager will deduplicate them.
@@ -502,7 +544,7 @@ With the key absent or falsy, `npx decaf nest task` is not available. The settin
 
 ## FAQ / Known issues
 
-- **Import order**: import `@decaf-ts/for-nest` (the package root) before using its modules/decorators. The root loads decoration/override side effects and allows metadata re-registration.
+- **Import order**: import `@decaf-ts/for-nest` (the package root) before defining classes decorated with `@featureFlag`/`@featureRoute` or core `@auth`. `package.json#sideEffects` lists the root entry files (`./lib/esm/index.js`, `./lib/cjs/index.cjs`) plus the `decoration` and `route-gates/extension` modules, so bundlers such as esbuild 0.28.2 retain the package root's re-export chain and eager registration while unused exports still tree-shake. Importing the package root eagerly and idempotently registers the feature-flag route-gate extension (`GATE_EXTENSION_KEY`) and the `@auth` framework decorator extension (`PersistenceKeys.AUTH`) — the only import-time side effects listed in `package.json#sideEffects` — so hand-written controllers cannot fail open before `installForNest()` runs. Library version registration, the remaining Nest flavour extensions, and `ModelBuilder` helpers are installed by `installForNest()` (called automatically by Nest module entrypoints, decorators, and controllers), which also calls `installForHttp()`. `uninstallForNest()` cannot unregister the `Decoration` registry entries created at import.
 - **`DecafModule.forRootAsync` returns a Promise**: always `await` it when building `imports`.
 - **Where is `DecafWebhookModule`?** Import from `@decaf-ts/for-nest/webhooks`; the root `index.ts` does not export `./webhooks`.
 - **Auth does not work just by decorating routes**: `@Auth()`/`@RequireRoles()` reference `AuthInterceptor`, which needs `DecafAuthModule` (or manual providers for `AuthInterceptor` + `AUTH_HANDLER`) to resolve it. `DecafAuthModule.forRoot({ global: true })` registers the interceptor application-wide; without it, it only runs on routes decorated with `@Auth()`/`@RequireRoles()`.

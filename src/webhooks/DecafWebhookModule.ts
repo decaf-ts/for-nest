@@ -11,7 +11,10 @@ import { DECAF_HANDLERS } from "../constants";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { DecafWebhookModuleOptions } from "./types";
 import { FromModelController } from "../decaf-model";
-import { requestToContextTransformer } from "@decaf-ts/for-http/server";
+import {
+  requestToContextTransformer,
+  transformerFor,
+} from "@decaf-ts/for-http/server";
 import {
   WebhookDelivery,
   WebhookEventRecord,
@@ -62,7 +65,7 @@ export class DecafWebhookModule {
         const possibleTransf = c.slice(2, c.length);
         let transformer = possibleTransf.pop();
         if (!transformer || !(transformer as { from?: unknown }).from) {
-          const contr = Adapter.transformerFor(clients[i].flavour);
+          const contr = transformerFor(clients[i].flavour);
           if (!contr)
             throw new InternalError(
               `No transformer found for flavour ${clients[i].flavour}.`

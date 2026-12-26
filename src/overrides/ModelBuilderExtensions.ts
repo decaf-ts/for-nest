@@ -1,7 +1,5 @@
-import "@decaf-ts/decorator-validation";
-import { Constructor } from "@decaf-ts/decoration";
-import { ModelBuilder } from "@decaf-ts/decorator-validation";
-import { Auth } from "../decaf-model/decorators/decorators";
+import type { Constructor } from "@decaf-ts/decoration";
+import type { ModelBuilder } from "@decaf-ts/decorator-validation";
 
 declare module "@decaf-ts/decorator-validation" {
   export interface ModelBuilder<M> {
@@ -10,38 +8,4 @@ declare module "@decaf-ts/decorator-validation" {
   }
 }
 
-const prototype = ModelBuilder.prototype as ModelBuilder<any> & {
-  Auth: (model: string | Constructor) => ModelBuilder<any>;
-};
-
-if (!prototype.decorateClass) {
-  prototype.decorateClass = function (decorator: ClassDecorator) {
-    if (!(this as any)._classDecorators) {
-      (this as any)._classDecorators = [];
-    }
-    (this as any)._classDecorators.push(decorator);
-    return this;
-  };
-}
-
-prototype.Auth = function (model: string | Constructor) {
-  return this.decorateClass(Auth(model));
-};
-
-if (!(prototype as any).__hasClassDecoratorSupport) {
-  const originalBuild = prototype.build;
-  prototype.build = function () {
-    let result = originalBuild.call(this);
-    const decorators = (this as any)._classDecorators;
-    if (decorators?.length) {
-      for (const decorator of decorators) {
-        const decorated = decorator(result as any) as typeof result | void;
-        if (decorated) {
-          result = decorated;
-        }
-      }
-    }
-    return result;
-  };
-  (prototype as any).__hasClassDecoratorSupport = true;
-}
+export {};

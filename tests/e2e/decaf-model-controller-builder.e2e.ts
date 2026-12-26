@@ -1,3 +1,4 @@
+import "../install-for-nest";
 import { fileURLToPath } from "url";
 import { jest } from "@jest/globals";
 

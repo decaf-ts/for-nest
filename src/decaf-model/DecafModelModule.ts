@@ -1,3 +1,4 @@
+import { installForNest } from "../extensions";
 import { DynamicModule, Module, Provider } from "@nestjs/common";
 import { Adapter, ModelService } from "@decaf-ts/core";
 import { Logging } from "@decaf-ts/logging";
@@ -72,6 +73,7 @@ export function getModuleFor(flavour: string) {
       flavour: string,
       options: Partial<DecafModuleOptions> = {}
     ): DynamicModule {
+      installForNest();
       const log = this.log.for(this.forRoot);
       log.info(`Generating controllers for flavour...`);
 

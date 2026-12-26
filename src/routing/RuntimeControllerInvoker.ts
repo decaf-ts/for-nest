@@ -12,12 +12,13 @@ import {
   ROUTE_ARGS_METADATA,
 } from "@nestjs/common/constants";
 import { RouteParamtypes } from "@nestjs/common/enums/route-paramtypes.enum";
-import { Adapter } from "@decaf-ts/core";
 import type { Constructor } from "@decaf-ts/decoration";
 import { Logging } from "@decaf-ts/logging";
 import {
   evaluateRequestRouteGates,
+  flavoursToTransform,
   routeGatesFor,
+  transformerFor,
   type RequestToContextTransformer,
 } from "@decaf-ts/for-http/server";
 import { DecafRequestContext } from "../request/DecafRequestContext";
@@ -354,10 +355,10 @@ async function applyAuthPolicy(
 }
 
 async function applyTransformers(context: DecafRequestContext): Promise<void> {
-  const flavours = Adapter.flavoursToTransform();
+  const flavours = flavoursToTransform();
   if (!flavours) return;
   for (const flavour of flavours) {
-    const transformer = Adapter.transformerFor(flavour) as
+    const transformer = transformerFor(flavour) as
       | RequestToContextTransformer<any>
       | undefined;
     if (!transformer) continue;

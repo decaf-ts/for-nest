@@ -28,6 +28,8 @@ function markerKey(propertyKey?: string | symbol): string {
     : Metadata.key(GUARD_MARKER, propertyKey.toString());
 }
 
+let featureFlagRouteGuardExtensionRegistered = false;
+
 function hasRequestGate(
   target: any,
   propertyKey?: string | symbol
@@ -39,10 +41,15 @@ function hasRequestGate(
 
 /**
  * @summary Installs the Nest route-gate extension on the shared hook.
- * @description Imported for its side effect by `for-nest`'s entrypoint.
+ * @description Registers the `@featureFlag` extension that attaches
+ * `FeatureFlagRouteGuard` to request-phase controller classes and handlers.
+ * Invoked at import time as a side effect of `for-nest`'s entrypoint and called
+ * idempotently by `installForNest()`. Idempotent: repeated calls are no-ops.
  * @category Route Gates
  */
 export function registerFeatureFlagRouteGuardExtension(): void {
+  if (featureFlagRouteGuardExtensionRegistered) return;
+  featureFlagRouteGuardExtensionRegistered = true;
   Decoration.for(GATE_EXTENSION_KEY)
     .extend({
       decorator: function nestFeatureFlagExtension() {

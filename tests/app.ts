@@ -1,4 +1,4 @@
-import "../src/decoration";
+import "./install-for-nest";
 import "../src/overrides";
 
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";

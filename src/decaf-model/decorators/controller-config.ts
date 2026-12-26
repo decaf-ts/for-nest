@@ -1,3 +1,4 @@
+import { installForNest } from "../../extensions";
 import { Metadata } from "@decaf-ts/decoration";
 import type { ModelControllerFactoryConfig } from "@decaf-ts/for-http/server";
 
@@ -20,6 +21,7 @@ import { DECAF_CONTROLLER_CONFIG } from "../../constants";
  * @param config - Factory configuration knobs (allowStatementlessQuery, allowGroupingQueries, allowBulkStatement).
  */
 export function controllerConfig(config: ModelControllerFactoryConfig) {
+  installForNest();
   return function controllerConfigDecorator(target: any) {
     Metadata.set(target, DECAF_CONTROLLER_CONFIG, config as any);
     return target;

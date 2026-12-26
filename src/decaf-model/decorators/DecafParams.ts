@@ -1,3 +1,4 @@
+import { installForNest } from "../../extensions";
 import { createParamDecorator, ExecutionContext } from "@nestjs/common";
 import { DecafParamProps, DecafApiProperty } from "./types";
 /**
@@ -31,6 +32,7 @@ const OrderedParams = createParamDecorator(
 export function DecafParams(
   props: DecafApiProperty[] = []
 ): ParameterDecorator {
+  installForNest();
   const order = props.map((p) => p.name);
   return OrderedParams(order);
 }

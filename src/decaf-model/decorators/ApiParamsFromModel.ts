@@ -1,3 +1,4 @@
+import { installForNest } from "../../extensions";
 import { applyDecorators } from "@nestjs/common";
 import { ApiParam as ApiParamDec } from "@nestjs/swagger";
 import type { DecafApiProperty } from "./types";
@@ -16,6 +17,7 @@ import type { DecafApiProperty } from "./types";
 export function ApiParamsFromModel(
   props: DecafApiProperty[] = []
 ): MethodDecorator & ClassDecorator {
+  installForNest();
   const decorators = props.map((p) =>
     ApiParamDec({
       name: p.name,

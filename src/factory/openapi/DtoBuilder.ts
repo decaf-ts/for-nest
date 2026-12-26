@@ -2,11 +2,22 @@ import {
   BulkCrudOperationKeys,
   InternalError,
   OperationKeys,
+  isGenerated,
+  pk,
+  pkProps,
 } from "@decaf-ts/db-decorators";
 import { Constructor, Metadata } from "@decaf-ts/decoration";
 import { ApiProperty } from "../../overrides/decoration";
-import { Model, ValidationKeys } from "@decaf-ts/decorator-validation";
-import { TransactionOperationKeys } from "@decaf-ts/core";
+import {
+  Model,
+  ValidationKeys,
+  validationFor,
+} from "@decaf-ts/decorator-validation";
+import {
+  TransactionOperationKeys,
+  generatedBySequence,
+  relations as modelRelations,
+} from "@decaf-ts/core";
 import { toPascalCase } from "@decaf-ts/logging";
 import { DECORATORS } from "../../overrides/constants";
 
@@ -67,13 +78,13 @@ export function DtoFor<M extends Model>(
 
   const pkProp = (() => {
     try {
-      return Model.pk(model);
+      return pk(model);
     } catch {
       return undefined;
     }
   })();
 
-  const pkPropsMetadata = pkProp ? Model.pkProps(model as any) : undefined;
+  const pkPropsMetadata = pkProp ? pkProps(model as any) : undefined;
   const pkDesignType = pkProp
     ? Reflect.getMetadata("design:type", model.prototype, pkProp as string)
     : undefined;
@@ -82,13 +93,13 @@ export function DtoFor<M extends Model>(
   const pkIsGenerated =
     !!pkPropsMetadata?.generated ||
     (pkProp
-      ? Model.generatedBySequence(model as any, pkProp as any) ||
+      ? generatedBySequence(model as any, pkProp as any) ||
         isPropertyGeneratedAcrossInheritance(model, pkProp as string) ||
         pkTypeIsNumeric
       : false);
 
   const allProps = Array.from(new Set(Metadata.properties(model) || []));
-  const relations = new Set<string>((Model.relations(model) as string[]) || []);
+  const relations = new Set<string>(modelRelations(model) || []);
   const scalarProps: string[] = [];
 
   for (const prop of allProps) {
@@ -136,7 +147,7 @@ export function DtoFor<M extends Model>(
   }
 
   for (const relation of relations) {
-    const relationMeta = Metadata.relations(model, relation as any);
+    const relationMeta = modelRelations(model, relation as any);
     if (!relationMeta) {
       throw new InternalError(`Metadata for relation ${relation} not found`);
     }
@@ -153,7 +164,7 @@ export function DtoFor<M extends Model>(
       continue;
     }
 
-    const meta = Metadata.validationFor(model, relation as any);
+    const meta = validationFor(model, relation as any);
     const isArray = !!(meta as any)?.[ValidationKeys.LIST];
     const isRequired = !!(meta as any)?.[ValidationKeys.REQUIRED];
 
@@ -287,7 +298,7 @@ function addRelationUpdate(
 
 function getPkOpenApiType(relationType: Constructor<any>): string {
   try {
-    const pkPropsMetadata = Model.pkProps(relationType as any);
+    const pkPropsMetadata = pkProps(relationType as any);
     const pkType = pkPropsMetadata?.type;
     if (pkType === Number || pkType === BigInt) return "integer";
     return "string";
@@ -302,7 +313,7 @@ function isPropertyGeneratedAcrossInheritance(
 ): boolean {
   let current: any = model;
   while (current && current !== Object && current !== Function) {
-    if (Model.generated(current, prop as any)) return true;
+    if (isGenerated(current, prop as any)) return true;
     current = Object.getPrototypeOf(current);
   }
   return false;
@@ -314,7 +325,7 @@ function getValidationAcrossInheritance(
 ): Record<string, any> | undefined {
   let current: any = model;
   while (current && current !== Object && current !== Function) {
-    const validation = Metadata.validationFor(current, prop as any);
+    const validation = validationFor(current, prop as any);
     if (validation) return validation as any;
     current = Object.getPrototypeOf(current);
   }

@@ -1,3 +1,4 @@
+import { installForNest } from "../extensions";
 import { applyDecorators, SetMetadata, UseInterceptors } from "@nestjs/common";
 import { ApiBearerAuth, ApiSecurity } from "@nestjs/swagger";
 import { Constructor } from "@decaf-ts/decoration";
@@ -11,6 +12,7 @@ import {
 import { AuthInterceptor } from "./AuthInterceptor";
 
 export function Auth(model?: string | Constructor) {
+  installForNest();
   const resource = model
     ? typeof model === "string"
       ? model
@@ -22,10 +24,12 @@ export function Auth(model?: string | Constructor) {
 }
 
 export function Public() {
+  installForNest();
   return applyDecorators(SetMetadata(IS_PUBLIC_KEY, true));
 }
 
 export function RequireRoles(...roles: string[]) {
+  installForNest();
   return applyDecorators(
     ApiSecurity("bearer"),
     SetMetadata(REQUIRED_ROLES_KEY, roles),
@@ -34,6 +38,7 @@ export function RequireRoles(...roles: string[]) {
 }
 
 export function RequireNamespaces(...namespaces: string[]) {
+  installForNest();
   return applyDecorators(
     ApiSecurity("bearer"),
     SetMetadata(REQUIRED_NAMESPACES_KEY, namespaces),

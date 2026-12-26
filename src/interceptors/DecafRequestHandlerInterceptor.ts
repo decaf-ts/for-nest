@@ -8,7 +8,6 @@ import {
 import { DecafHandlerExecutor, DecafRequestContext } from "../request";
 import { contextualizeRequestContext } from "../request/contextualize";
 import { Logging } from "@decaf-ts/logging";
-import "../overrides";
 
 /**
  * @description

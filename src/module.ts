@@ -1,3 +1,4 @@
+import { installForNest } from "./extensions";
 import { DynamicModule, ForwardReference, Module, Type } from "@nestjs/common";
 import { DecafModuleOptions } from "./types";
 import { DecafCoreModule } from "./core-module";
@@ -13,6 +14,7 @@ export class DecafModule {
   static async forRootAsync(
     options: DecafModuleOptions
   ): Promise<DynamicModule> {
+    installForNest();
     const { autoControllers, autoServices } = options;
 
     const adapters: Adapter<any, any, any, any>[] =

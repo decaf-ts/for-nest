@@ -1,3 +1,4 @@
+import { installForNest } from "../../extensions";
 import { apply } from "@decaf-ts/decoration";
 import { ApiExcludeEndpoint } from "@nestjs/swagger";
 import {
@@ -33,6 +34,7 @@ export function ApiOperationFromModel(
   verb: HttpVerbs,
   path?: string
 ): MethodDecorator {
+  installForNest();
   const httpToCrud: Record<
     HttpVerbs,
     [CrudOperations, (path?: string) => MethodDecorator]
@@ -67,6 +69,7 @@ export function BulkApiOperationFromModel(
   verb: HttpVerbs,
   path?: string
 ): MethodDecorator {
+  installForNest();
   const httpToCrud: Record<
     HttpVerbs,
     [BulkCrudOperationKeys, (path?: string) => MethodDecorator]

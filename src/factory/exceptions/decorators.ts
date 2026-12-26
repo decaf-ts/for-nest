@@ -1,3 +1,4 @@
+import { installForNest } from "../../extensions";
 import { UseFilters, UseInterceptors } from "@nestjs/common";
 import { DecafExceptionFilter } from "./DecafErrorFilter";
 import { DecafResponseInterceptor } from "../../request/index";
@@ -6,9 +7,11 @@ import { DecafResponseInterceptor } from "../../request/index";
 // Logging.get() rather than the request-bound context logger; prefer
 // NestBootstraper.useGlobalFilters() for context-aware error logging.
 export function UseDecafFilter() {
+  installForNest();
   return UseFilters(new DecafExceptionFilter());
 }
 
 export function UseDecafHeaders() {
+  installForNest();
   return UseInterceptors(DecafResponseInterceptor);
 }

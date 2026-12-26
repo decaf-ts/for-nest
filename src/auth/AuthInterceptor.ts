@@ -12,8 +12,11 @@ import { Observable } from "rxjs";
 
 import { Constructor } from "@decaf-ts/decoration";
 import { Logging } from "@decaf-ts/logging";
-import { Adapter } from "@decaf-ts/core";
-import { RequestToContextTransformer } from "@decaf-ts/for-http/server";
+import {
+  flavoursToTransform,
+  transformerFor,
+  RequestToContextTransformer,
+} from "@decaf-ts/for-http/server";
 
 import {
   AUTH_HANDLER,
@@ -98,11 +101,11 @@ export class AuthInterceptor implements NestInterceptor {
   }
 
   protected async applyTransformers(): Promise<void> {
-    const flavours = Adapter.flavoursToTransform();
+    const flavours = flavoursToTransform();
     if (!flavours) return;
 
     for (const flavour of flavours) {
-      const transformer = Adapter.transformerFor(
+      const transformer = transformerFor(
         flavour
       ) as RequestToContextTransformer<any>;
       if (!transformer) continue;

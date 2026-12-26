@@ -1,3 +1,4 @@
+import "../install-for-nest";
 import { it } from "@decaf-ts/for-testing";
 import { Adapter, column, pk, table } from "@decaf-ts/core";
 import { RamAdapter, RamFlavour } from "@decaf-ts/core/ram";

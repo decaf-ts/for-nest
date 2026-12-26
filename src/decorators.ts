@@ -1,3 +1,4 @@
+import { installForNest } from "./extensions";
 import { Inject } from "@nestjs/common";
 import { Constructor } from "@decaf-ts/decoration";
 import {
@@ -60,6 +61,7 @@ function modelRepositoryToken(
  * @param key the model class, service class, or alias to resolve. Omit to infer from the parameter type.
  */
 export function Service(key?: string | Constructor<any>): ParameterDecorator {
+  installForNest();
   return (
     target: object,
     propertyKey: string | symbol | undefined,
@@ -111,6 +113,7 @@ export function Repository(
   model: Constructor<any>,
   flavour?: string
 ): ParameterDecorator {
+  installForNest();
   return (
     target: object,
     propertyKey: string | symbol | undefined,

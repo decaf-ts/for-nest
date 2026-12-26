@@ -1,3 +1,4 @@
+import { installForNest } from "../extensions";
 import { DynamicModule, MiddlewareConsumer, Module, NestModule, RequestMethod, Type } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 
@@ -22,6 +23,7 @@ export class DecafAuthModule implements NestModule {
   static forRoot(
     options: DecafAuthModuleOptions = {}
   ): DynamicModule {
+    installForNest();
     const providers: DynamicModule["providers"] = [
       AuthInterceptor,
       AuthMiddleware,

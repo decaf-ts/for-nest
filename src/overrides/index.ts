@@ -8,8 +8,6 @@
  * `Context.prototype.toResponse` overrides. This package no longer installs
  * duplicate adapter or context patches.
  */
-import "./logging";
-
 export * from "./constants";
 export * from "./decoration";
 export * from "./ModelBuilderExtensions";
