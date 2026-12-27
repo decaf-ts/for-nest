@@ -545,6 +545,7 @@ const afterAllDispose = {
   buildRestored: ModelBuilder.prototype.build === originalBuild,
   hasSupport: Object.prototype.hasOwnProperty.call(ModelBuilder.prototype, "__hasClassDecoratorSupport"),
   supportSymbol: Object.prototype.hasOwnProperty.call(ModelBuilder.prototype, supportSymbol),
+  auth: typeof ModelBuilder.prototype.Auth,
   decorateClass: typeof ModelBuilder.prototype.decorateClass,
 };
 const nestHandle2 = mod.installForNest();
@@ -602,6 +603,7 @@ console.log("__RESULT__" + JSON.stringify({
         buildRestored: true,
         hasSupport: false,
         supportSymbol: false,
+        auth: "undefined",
         decorateClass: "function",
       });
       expect(result.afterExpressDispose).toEqual({
@@ -682,4 +684,150 @@ console.log("__RESULT__" + JSON.stringify({
     expect(parseStepRef("step-2")).toBe("step-2");
     expect((ModelBuilder.prototype as any).Auth).toBeUndefined();
   });
+});
+
+type CrossPackageFacade = "nest" | "express";
+const CROSS_PACKAGE_INSTALL_ORDERS: ReadonlyArray<
+  ReadonlyArray<CrossPackageFacade>
+> = [
+  ["nest", "express"],
+  ["express", "nest"],
+];
+const CROSS_PACKAGE_DISPOSAL_ORDERS = ["predecessor", "override"] as const;
+
+function crossPackageDisposalScript(
+  kind: ModuleKind,
+  installOrder: ReadonlyArray<CrossPackageFacade>,
+  disposalOrder: "predecessor" | "override"
+): string {
+  const expressEntry =
+    kind === "esm"
+      ? pathToFileURL(
+          path.resolve(PACKAGE_ROOT, "../for-express/lib/esm/index.js")
+        ).href
+      : path.resolve(PACKAGE_ROOT, "../for-express/lib/cjs/index.cjs");
+  const expressLoad =
+    kind === "esm"
+      ? `await import(${JSON.stringify(expressEntry)})`
+      : `require(${JSON.stringify(expressEntry)})`;
+  return `
+const nest = mod;
+const express = ${expressLoad};
+const supportSymbol = Symbol.for("@decaf-ts/class-decorator-support");
+const originalBuild = ModelBuilder.prototype.build;
+function metaFor(built, key) {
+  return Metadata.get(built, key) ?? Reflect.getMetadata(key, built) ?? null;
+}
+function snapshot() {
+  return {
+    refs: ModelBuilder.prototype[supportSymbol]?.refs ?? null,
+    hasSupportMarker: Object.prototype.hasOwnProperty.call(ModelBuilder.prototype, "__hasClassDecoratorSupport"),
+    hasSupport: ModelBuilder.prototype.__hasClassDecoratorSupport === true,
+    supportSymbolOwn: Object.prototype.hasOwnProperty.call(ModelBuilder.prototype, supportSymbol),
+    auth: typeof ModelBuilder.prototype.Auth,
+    buildRestored: ModelBuilder.prototype.build === originalBuild,
+    buildWrapped: ModelBuilder.prototype.build !== originalBuild,
+    decorateClass: typeof ModelBuilder.prototype.decorateClass,
+  };
+}
+const installOrder = ${JSON.stringify(installOrder)};
+const disposalOrder = ${JSON.stringify(disposalOrder)};
+const facades = { nest, express };
+const handles = {};
+for (const name of installOrder) {
+  handles[name] = name === "nest" ? nest.installForNest() : express.installForExpress();
+}
+const afterInstall = snapshot();
+let builtCount = 0;
+function buildWith(ownerName) {
+  const facade = facades[ownerName];
+  const builder = ModelBuilder.builder();
+  builder.setName("OrderModel" + (++builtCount));
+  const chained = builder.Auth("OrderResource") === builder;
+  const built = builder.build();
+  return { chained, meta: metaFor(built, facade.AUTH_META_KEY) };
+}
+const bothActive = buildWith(installOrder[1]);
+const firstDisposed = disposalOrder === "predecessor" ? installOrder[0] : installOrder[1];
+const secondDisposed = disposalOrder === "predecessor" ? installOrder[1] : installOrder[0];
+handles[firstDisposed].dispose();
+const whileOneActive = snapshot();
+const afterFirstDispose = buildWith(secondDisposed);
+let firstDisposeTwiceError = null;
+try {
+  handles[firstDisposed].dispose();
+} catch (error) {
+  firstDisposeTwiceError = String(error);
+}
+handles[secondDisposed].dispose();
+const afterBothDispose = snapshot();
+console.log("__RESULT__" + JSON.stringify({
+  installOrder,
+  disposalOrder,
+  firstDisposed,
+  secondDisposed,
+  afterInstall,
+  bothActive,
+  whileOneActive,
+  afterFirstDispose,
+  firstDisposeTwiceError,
+  afterBothDispose,
+}));
+`;
+}
+
+describe("cross-package explicit install override disposal matrix", () => {
+  for (const kind of KINDS) {
+    for (const installOrder of CROSS_PACKAGE_INSTALL_ORDERS) {
+      for (const disposalOrder of CROSS_PACKAGE_DISPOSAL_ORDERS) {
+        it(`restores clean ModelBuilder state (${kind}, install ${installOrder.join("->")}, dispose ${disposalOrder})`, () => {
+          const result = runFreshProcess(
+            kind,
+            crossPackageDisposalScript(kind, installOrder, disposalOrder)
+          );
+          expect(result.installOrder).toEqual(installOrder);
+          expect(result.disposalOrder).toBe(disposalOrder);
+          expect(result.afterInstall).toEqual({
+            refs: 2,
+            hasSupportMarker: true,
+            hasSupport: true,
+            supportSymbolOwn: true,
+            auth: "function",
+            buildRestored: false,
+            buildWrapped: true,
+            decorateClass: "function",
+          });
+          expect(result.bothActive).toEqual({
+            chained: true,
+            meta: "OrderResource",
+          });
+          expect(result.whileOneActive).toEqual({
+            refs: 1,
+            hasSupportMarker: true,
+            hasSupport: true,
+            supportSymbolOwn: true,
+            auth: "function",
+            buildRestored: false,
+            buildWrapped: true,
+            decorateClass: "function",
+          });
+          expect(result.afterFirstDispose).toEqual({
+            chained: true,
+            meta: "OrderResource",
+          });
+          expect(result.firstDisposeTwiceError).toBeNull();
+          expect(result.afterBothDispose).toEqual({
+            refs: null,
+            hasSupportMarker: false,
+            hasSupport: false,
+            supportSymbolOwn: false,
+            auth: "undefined",
+            buildRestored: true,
+            buildWrapped: false,
+            decorateClass: "function",
+          });
+        });
+      }
+    }
+  }
 });
