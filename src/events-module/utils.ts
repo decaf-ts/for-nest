@@ -174,6 +174,40 @@ export function fingerprintLabel(fingerprint: string): string {
   return fingerprint.length <= 8 ? fingerprint : `${fingerprint.slice(0, 8)}...`;
 }
 
+/**
+ * @description Normalizes a stream mount path
+ * @summary Ensures a leading slash and drops trailing slashes so the mounted
+ * route, the grant route and the WebSocket upgrade path compare equal.
+ * @param {string} [path="events"] - The configured stream path
+ * @returns {string} The normalized path (e.g. `/events`)
+ * @function normalizeStreamPath
+ * @memberOf module:for-nest.events
+ */
+export function normalizeStreamPath(path: string = "events"): string {
+  const trimmed = `/${String(path ?? "").replace(/^\/+/, "")}`.replace(
+    /\/+$/,
+    ""
+  );
+  return trimmed || "/";
+}
+
+/**
+ * @description Reads the Origin header of a request
+ * @summary Returns the first Origin header value, or undefined when absent.
+ * @param {Object} request - The request carrying the headers
+ * @param {Object} [request.headers] - Raw request headers
+ * @returns {string|undefined} The Origin header value, if present
+ * @function requestOrigin
+ * @memberOf module:for-nest.events
+ */
+export function requestOrigin(request: {
+  headers?: Record<string, string | string[] | undefined> | undefined;
+}): string | undefined {
+  const header = request?.headers?.origin;
+  const value = Array.isArray(header) ? header[0] : header;
+  return value ? String(value) : undefined;
+}
+
 const MAX_TOPIC_LENGTH = 512;
 const MAX_TOPIC_SEGMENTS = 8;
 

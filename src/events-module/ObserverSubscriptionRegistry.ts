@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { randomBytes } from "node:crypto";
 import { matchesTopic } from "@decaf-ts/for-http/hooks/utils";
 import { sanitizeTopics } from "./utils";
 
@@ -42,19 +43,60 @@ type ActiveConnection = {
   evict?: () => void;
 };
 
+/**
+ * @description A single-use WebSocket admission grant
+ * @summary Issued by an authenticated subscribe request and consumed by the
+ * WebSocket upgrade that presents it. It binds the requester fingerprint, the
+ * mounted route, the request Origin and the accepted topics reserved for the
+ * connection.
+ * @typedef {Object} ObserverGrant
+ * @property {string} grant - The base64url grant value
+ * @property {string} fingerprint - The requester fingerprint the grant admits
+ * @property {string} route - The stream route the grant may upgrade
+ * @property {string} [origin] - The Origin header the subscribe request carried
+ * @property {string[]} topics - Accepted topics reserved for the connection
+ * @property {number} expiresAt - Epoch milliseconds after which the grant is rejected
+ * @memberOf module:for-nest.events
+ */
+export type ObserverGrant = {
+  readonly grant: string;
+  readonly fingerprint: string;
+  readonly route: string;
+  readonly origin?: string;
+  readonly topics: string[];
+  readonly expiresAt: number;
+};
+
+/**
+ * @description Route and Origin the upgrade must match for a grant
+ * @typedef {Object} ObserverGrantCheck
+ * @property {string} route - Normalized route of the upgrade request
+ * @property {string} [origin] - Origin header of the upgrade request
+ * @memberOf module:for-nest.events
+ */
+export type ObserverGrantCheck = {
+  route: string;
+  origin?: string;
+};
+
 /** records with no stream are dropped after this long (subscribe without connecting) */
 const UNCONNECTED_RECORD_TTL_MS = 10 * 60 * 1000;
+
+/** how long a WebSocket admission grant stays valid */
+const GRANT_TTL_MS = 30 * 1000;
 
 /**
  * @description Graph-agnostic registry for observer topic subscriptions
  * @summary Tracks which requester fingerprint is subscribed to which webhook-style
- * topics and keeps a single SSE stream per fingerprint: a new stream for a
- * fingerprint takes over (and ends) the previous one, as happens when a client
- * reconnects before the server noticed its previous connection dropped. Topics
- * follow the webhook syntax: `<model>.*` (default) or the enhanced
- * `<model>.<action|*>.<item id/pk>` form, matched with {@link matchesTopic}. The
- * registry is the server-side state backing the SSE {@link EventsController} and
- * {@link EventsSubscriptionController}.
+ * topics and keeps a single stream (SSE or WebSocket) per fingerprint: a new
+ * stream for a fingerprint takes over (and ends) the previous one, as happens
+ * when a client reconnects before the server noticed its previous connection
+ * dropped. It also holds the short-lived single-use grants that admit WebSocket
+ * upgrades. Topics follow the webhook syntax: `<model>.*` (default) or the
+ * enhanced `<model>.<action|*>.<item id/pk>` form, matched with
+ * {@link matchesTopic}. The registry is the server-side state backing the SSE
+ * {@link EventsController} and {@link EventsSubscriptionController} and the
+ * WebSocket carrier.
  * @class ObserverSubscriptionRegistry
  * @memberOf module:for-nest.events
  * @mermaid
@@ -75,6 +117,10 @@ export class ObserverSubscriptionRegistry {
   private readonly records = new Map<string, ObserverSubscriptionRecord>();
 
   private readonly connections = new Map<string, ActiveConnection>();
+
+  private readonly grants = new Map<string, ObserverGrant>();
+
+  private readonly grantByFingerprint = new Map<string, string>();
 
   /**
    * @description Creates or replaces the subscription record for a fingerprint
@@ -174,6 +220,95 @@ export class ObserverSubscriptionRegistry {
   }
 
   /**
+   * @description Issues a single-use WebSocket admission grant
+   * @summary Creates a random base64url grant bound to the requester
+   * fingerprint, normalized route, request Origin and reserved accepted topics.
+   * Any pending grant for the same fingerprint is invalidated first.
+   * @param {string} fingerprint - The requester fingerprint the grant admits
+   * @param {string} route - The normalized stream route
+   * @param {string} [origin] - The Origin header of the subscribe request
+   * @param {string[]} [topics=[]] - Accepted topics reserved for the connection
+   * @returns {ObserverGrant} The issued grant
+   * @throws {Error} When the fingerprint is empty
+   */
+  issueGrant(
+    fingerprint: string,
+    route: string,
+    origin?: string,
+    topics: string[] = []
+  ): ObserverGrant {
+    if (!fingerprint) {
+      throw new Error("Cannot issue a stream grant without a fingerprint");
+    }
+    this.pruneGrants();
+    this.revokeGrants(fingerprint);
+    const grant = randomBytes(32).toString("base64url");
+    const record: ObserverGrant = {
+      grant,
+      fingerprint,
+      route,
+      origin,
+      topics: [...topics],
+      expiresAt: Date.now() + GRANT_TTL_MS,
+    };
+    this.grants.set(grant, record);
+    this.grantByFingerprint.set(fingerprint, grant);
+    return record;
+  }
+
+  /**
+   * @description Consumes a grant atomically before the upgrade observes events
+   * @summary Looks up the grant, removes it (single-use) and checks that it has
+   * not expired and matches the route and Origin of the upgrade request. A
+   * replayed, expired or mismatched grant returns undefined.
+   * @param {string} grant - The grant value offered by the upgrade
+   * @param {ObserverGrantCheck} check - Route and Origin of the upgrade request
+   * @returns {ObserverGrant|undefined} The consumed grant, or undefined when rejected
+   */
+  consumeGrant(
+    grant: string,
+    check: ObserverGrantCheck
+  ): ObserverGrant | undefined {
+    const record = this.grants.get(grant);
+    if (!record) return undefined;
+    this.grants.delete(grant);
+    if (this.grantByFingerprint.get(record.fingerprint) === grant)
+      this.grantByFingerprint.delete(record.fingerprint);
+    if (record.expiresAt <= Date.now()) return undefined;
+    if (record.route !== check.route) return undefined;
+    if ((record.origin ?? "") !== (check.origin ?? "")) return undefined;
+    return record;
+  }
+
+  /**
+   * @description Invalidates the pending grant of a fingerprint
+   * @summary Drops the fingerprint's pending single-use grant, if any, so it
+   * cannot be presented after an unsubscribe or a newer admission.
+   * @param {string} fingerprint - The requester fingerprint
+   * @returns {boolean} Whether a pending grant was invalidated
+   */
+  revokeGrants(fingerprint: string): boolean {
+    const pending = this.grantByFingerprint.get(fingerprint);
+    if (!pending) return false;
+    this.grantByFingerprint.delete(fingerprint);
+    return this.grants.delete(pending);
+  }
+
+  /**
+   * @description Updates the reserved topics of a pending grant
+   * @summary Keeps the topics reserved by a pending grant in sync with an
+   * ordinary subscribe that changes the fingerprint's accepted list.
+   * @param {string} fingerprint - The requester fingerprint
+   * @param {string[]} topics - The new accepted topics
+   */
+  updateGrantTopics(fingerprint: string, topics: string[]): void {
+    const pending = this.grantByFingerprint.get(fingerprint);
+    if (!pending) return;
+    const record = this.grants.get(pending);
+    if (record) record.topics.splice(0, record.topics.length, ...topics);
+  }
+
+  /**
    * @description Whether a fingerprint currently holds a stream
    * @param {string} fingerprint - The requester fingerprint to check
    * @returns {boolean} Whether a stream is connected for the fingerprint
@@ -190,6 +325,15 @@ export class ObserverSubscriptionRegistry {
    */
   releaseConnection(fingerprint: string): void {
     this.connections.delete(fingerprint);
+  }
+
+  private pruneGrants(now = Date.now()): void {
+    for (const [grant, record] of this.grants) {
+      if (record.expiresAt > now) continue;
+      this.grants.delete(grant);
+      if (this.grantByFingerprint.get(record.fingerprint) === grant)
+        this.grantByFingerprint.delete(record.fingerprint);
+    }
   }
 
   private pruneUnconnected(now = Date.now()): void {
