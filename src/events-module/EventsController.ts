@@ -1,7 +1,6 @@
 import { DecafController } from "../controllers";
 import { DecafRequestContext } from "../request";
-import { Adapter, Observer, ObserverFilter, UUID } from "@decaf-ts/core";
-import type { Constructor } from "@decaf-ts/decoration";
+import { Adapter, UUID } from "@decaf-ts/core";
 import { Controller, Inject, MessageEvent, Param, Sse } from "@nestjs/common";
 import { interval, merge, Observable, Subject } from "rxjs";
 import { Logging } from "@decaf-ts/logging";
@@ -10,14 +9,10 @@ import {
   OBSERVER_EVENTS_OPTIONS,
 } from "./constant";
 import { DecafServerCtx } from "../constants";
-import {
-  eventTopicFor,
-  fingerprintLabel,
-  normalizeEventResponse,
-  resolveRequesterFingerprint,
-} from "./utils";
+import { resolveRequesterFingerprint } from "./utils";
 import { map, takeUntil, tap } from "rxjs/operators";
 import { ObserverSubscriptionRegistry } from "./ObserverSubscriptionRegistry";
+import { EventsStream } from "./EventsStream";
 import type { ObserverEventsOptions } from "../types";
 
 const HEARTBEAT_INTERVAL_MS = 15000;
@@ -133,94 +128,42 @@ export class EventsController extends DecafController<DecafServerCtx> {
   ): Observable<MessageEvent> {
     const { scope, raw, heartbeat } = options;
     const logger = Logging.for(EventsController.name);
-    const subscriptionMode = Boolean(this.options.subscriptionMode);
     const fingerprint = this.resolveFingerprint();
     const ended$ = new Subject<void>();
 
     const events$ = new Observable<MessageEvent>((subscriber) => {
-      const observerId =
-        `B-${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
-
-      logger.info(
-        `Creating SSE observer: ${observerId} for client ${this.clientContext.uuid} (fingerprint ${fingerprintLabel(fingerprint)})`
-      );
-      const claim = subscriptionMode
-        ? this.registry.claimConnection(fingerprint, () => {
-            logger.info(
-              `SSE observer ${observerId} superseded by a newer stream of the same client (fingerprint ${fingerprintLabel(fingerprint)})`
-            );
-            ended$.next();
-            subscriber.complete();
-          })
-        : undefined;
-
-      const cb = new (class implements Observer {
-        observerId = observerId;
-        refresh(...args: any[]): Promise<void> {
-          logger.debug(
-            `SSE observer ${this.observerId} received refresh event`
-          );
-          return Promise.resolve().then(() => {
-            if (raw) {
-              subscriber.next({ data: args } as MessageEvent);
-              return;
-            }
-            const data = normalizeEventResponse(args);
-            subscriber.next({ type: "message", data });
-            logger.debug(
-              `SSE observer ${this.observerId} event pushed to client`
-            );
-          });
-        }
-      })();
-
-      const filter: ObserverFilter | undefined = subscriptionMode
-        ? (model: string | Constructor, event: any, id: any, ..._rest: any[]) => {
-            const topic = eventTopicFor(model, event, id);
-            if (!topic) return false;
-            if (scope && topic !== scope && !topic.startsWith(`${scope}.`))
-              return false;
-            return this.registry.matches(fingerprint, topic);
-          }
-        : undefined;
-
-      logger.verbose(
-        `Registering observer ${observerId} across ${this.adapters.length} adapter(s)`
-      );
-      for (const adapter of this.adapters) {
-        const adapterName = adapter?.constructor?.name ?? "UnknownAdapter";
-        try {
-          logger.debug(
-            `Registering observer ${observerId} in adapter ${adapterName}`
-          );
-          adapter.observe(cb, filter);
-        } catch (e: any) {
-          logger.debug(
-            `Failed to register observer ${observerId} in adapter ${adapterName}: ${e?.message || e}`
-          );
-          logger.error(e);
-        }
+      const stream = new EventsStream({
+        label: "SSE",
+        adapters: this.adapters,
+        options: this.options,
+        registry: this.registry,
+        fingerprint,
+        request: this.clientContext.request,
+        logger,
+      });
+      try {
+        stream.open(
+          {
+            emit: (data) => {
+              if (raw) {
+                subscriber.next({ data } as MessageEvent);
+                return;
+              }
+              subscriber.next({ type: "message", data });
+            },
+            onEvict: () => {
+              ended$.next();
+              subscriber.complete();
+            },
+          },
+          { scope, raw }
+        );
+      } catch (e) {
+        subscriber.error(e);
       }
 
       return () => {
-        logger.debug(`Cleaning up SSE observer ${observerId}`);
-
-        for (const adapter of this.adapters) {
-          const adapterName = adapter?.constructor?.name ?? "UnknownAdapter";
-          try {
-            logger.debug(
-              `Unregistering observer ${observerId} from adapter ${adapterName}`
-            );
-            adapter.unObserve(cb);
-          } catch (e: any) {
-            logger.debug(
-              `Failed during cleanup of observer ${observerId} in adapter ${adapterName}: ${e?.message || e}`
-            );
-            logger.error(e);
-          }
-        }
-        // a superseded stream leaves the newer stream's claim and subscriptions alone
-        if (claim?.release()) this.registry.remove(fingerprint);
+        stream.close();
         ended$.next();
         ended$.complete();
       };
