@@ -1,6 +1,7 @@
 import { Adapter, ConfigOf, ContextOf } from "@decaf-ts/core";
 import { Constructor } from "@decaf-ts/decoration";
 import { ExecutionContext, Type } from "@nestjs/common";
+import type { IncomingMessage } from "node:http";
 import {
   RequestToContextTransformer,
   type ModelControllerFactoryConfig,
@@ -14,9 +15,55 @@ export interface DecafRequestHandler<
   handle(context: C, req: Request, res: Response): Promise<void>;
 }
 
+/**
+ * @description Optional hooks and bounds shared by the observer event carriers
+ * @summary Lets the application authorize a stream request, validate and rewrite
+ * its topics, be told when a requester claims the stream, and tune the WebSocket
+ * delivery bounds. Every member is optional; without them the defaults keep the
+ * existing SSE contract unchanged.
+ * @interface ObserverStreamOptions
+ * @memberOf module:for-nest.events
+ */
+export interface ObserverStreamOptions {
+  /**
+   * Decides whether a subscribe request or WebSocket upgrade is admitted.
+   * Returning false (or throwing) rejects the request: the subscribe endpoint
+   * answers 403 and the upgrade is refused before the 101 handshake. It runs
+   * again on the WebSocket upgrade to recheck the admission.
+   */
+  admit?: (request: IncomingMessage) => boolean | Promise<boolean>;
+
+  /**
+   * Rewrites or validates the requested topic list before it is stored. Runs on
+   * every subscribe request, including one that only asks for a WebSocket grant.
+   * The returned list is what the registry stores and the response reports.
+   */
+  acceptTopics?: (request: IncomingMessage, topics: string[]) => Promise<string[]>;
+
+  /**
+   * Called when a stream claims a requester fingerprint. For a WebSocket upgrade
+   * the request is the upgrade request and the fingerprint comes from the grant
+   * that admitted it.
+   */
+  onClaim?: (request: IncomingMessage, fingerprint: string) => void;
+
+  /**
+   * Optional bounds for stream handling. `topics`, when set, caps the accepted
+   * topic list on subscribe; the WebSocket delivery bounds default to 1 MiB
+   * messages, 1 MiB pending bytes, a 10 s stall timeout and a 120 s writing grace.
+   */
+  limits?: {
+    topics?: number;
+    messageBytes?: number;
+    behindBytes?: number;
+    stalledMs?: number;
+    sendingGraceMs?: number;
+  };
+}
+
 export interface ObserverEventsOptions {
   /**
-   * Enables or disables SSE stream events globally
+   * Enables or disables stream events globally
    */
   enableObserverEvents?: boolean;
 
@@ -35,13 +82,25 @@ export interface ObserverEventsOptions {
   authenticate?: boolean;
 
   /**
+   * Enables the optional WebSocket carrier at the mounted stream root.
+   * Requires the optional peer dependency `ws`. Off by default; when omitted the
+   * stream stays on SSE and `ws` is never loaded.
+   */
+  websocket?: boolean;
+
+  /**
+   * Optional hooks and bounds shared by the SSE and WebSocket carriers.
+   */
+  stream?: ObserverStreamOptions;
+
+  /**
    * List of adapter flavours that will emit stream events
    * If omitted, all registered flavours may be used
    */
   observerFlavours?: any[];
 
   /**
-   * SSE endpoint path
+   * Stream endpoint path (SSE endpoints and the WebSocket upgrade root)
    * @default "/events"
    */
   observerApiPath?: string;

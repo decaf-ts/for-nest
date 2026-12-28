@@ -144,7 +144,17 @@
     "eventsource": "^5.1.4",
     "supertest": "^7.3.2",
     "typed-array-buffer": "^1.0.3",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "@types/ws": "^8.18.2",
+    "ws": "^8.23.3"
+  },
+  "peerDependencies": {
+    "ws": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "ws": {
+      "optional": true
+    }
   },
   "dependencies": {
     "@decaf-ts/core": "^1.1.0",
