@@ -39,9 +39,4 @@ export * from "./events-module";
 
 export * from "./version";
 
-Metadata.allowReregistration(true);
-try {
-  Metadata.registerLibrary(PACKAGE_NAME, VERSION);
-} finally {
-  Metadata.allowReregistration(false);
-}
+Metadata.registerLibrary(PACKAGE_NAME, VERSION);
