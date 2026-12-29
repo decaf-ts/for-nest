@@ -4,8 +4,9 @@ import request from "supertest";
 import { Test } from "@nestjs/testing";
 import { Controller, Get, INestApplication } from "@nestjs/common";
 import { GUARDS_METADATA } from "@nestjs/common/constants";
-import { Metadata } from "@decaf-ts/decoration";
+import { DecoratorCategories, Metadata } from "@decaf-ts/decoration";
 import { ModelBuilder } from "@decaf-ts/decorator-validation";
+import { PACKAGE_NAME, VERSION } from "../../src/version";
 import {
   routeGateEvaluatorFromClient,
   setRouteGateEvaluator,
@@ -19,9 +20,10 @@ const { featureFlag, featureRoute } = featureFlagModule as any;
 /**
  * @summary SAA-5946 fail-closed import-order regression for Nest route gates.
  * @description Both controllers are decorated at module-evaluation time, before
- * any `installForNest()` or `DecafModule.forRootAsync()` call. Importing the
- * `@decaf-ts/for-nest` root must already have registered the feature-flag
- * route-gate extension so `@featureFlag` / `@featureRoute` attach
+ * any `DecafModule.forRootAsync()` call. Importing the `@decaf-ts/for-nest`
+ * root must already have registered the feature-flag route-gate extension and
+ * the import-time Nest overrides (library, `@auth` decoration, ModelBuilder
+ * `Auth` helper) so `@featureFlag` / `@featureRoute` attach
  * `FeatureFlagRouteGuard` to the class and method. Booting a plain Nest testing
  * module (no Decaf bootstrap) then proves flag-off requests are denied and
  * flag-on requests succeed, i.e. the decorators did not fail open.
@@ -74,7 +76,7 @@ describe("for-nest route-gate import-order fail-closed contract (SAA-5946)", () 
     );
   });
 
-  it("attaches guard metadata before any installForNest/DecafModule bootstrap", () => {
+  it("attaches guard metadata and import-time framework wiring before any DecafModule bootstrap", () => {
     const classGuards = (
       Reflect.getMetadata(GUARDS_METADATA, PreInstallClassGatedController) || []
     ).map((guard: any) => guard?.name ?? String(guard));
@@ -87,8 +89,15 @@ describe("for-nest route-gate import-order fail-closed contract (SAA-5946)", () 
 
     expect(classGuards).toEqual(["FeatureFlagRouteGuard"]);
     expect(methodGuards).toEqual(["FeatureFlagRouteGuard"]);
-    expect((ModelBuilder.prototype as any).Auth).toBeUndefined();
-    expect(Metadata.libraries()["@decaf-ts/for-nest"] ?? null).toBeNull();
+    expect(
+      typeof (
+        Metadata.decorators(
+          DecoratorCategories.MODEL_BUILDER
+        ) as Record<string, unknown>
+      ).Auth
+    ).toBe("function");
+    expect(typeof (ModelBuilder.builder() as any).Auth).toBe("function");
+    expect(Metadata.libraries()[PACKAGE_NAME]).toBe(VERSION);
   });
 
   it("denies a class-gated route 404 when the flag is off and allows it when on", async () => {

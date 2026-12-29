@@ -3,7 +3,7 @@ import { it } from "@decaf-ts/for-testing";
 import { Test } from "@nestjs/testing";
 import { DecorationKeys, Metadata } from "@decaf-ts/decoration";
 import { service } from "@decaf-ts/core";
-import "../install-for-nest";
+import "../../src/decoration";
 
 describe("for-nest @service property injection metadata isolation", () => {
   it("does not leak property DI metadata from the original constructor to the wrapped service, and boots in Nest DI", async () => {

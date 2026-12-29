@@ -1,4 +1,3 @@
-import { installForNest } from "../extensions";
 import { DynamicModule, Module, Provider } from "@nestjs/common";
 import { Adapter, ModelService } from "@decaf-ts/core";
 import { Logging } from "@decaf-ts/logging";
@@ -9,6 +8,10 @@ import { Metadata } from "@decaf-ts/decoration";
 import { DECAF_EXPOSE } from "../constants";
 import type { ModelControllerFactoryConfig } from "@decaf-ts/for-http/server";
 
+/**
+ * @description Options controlling generation of a model controller.
+ * @summary Options controlling generation of a model controller.
+ */
 export interface ModelControllerBuildOptions {
   controllerExposure?: Record<string, boolean | string[]>;
   controllerConfig?: Record<string, ModelControllerFactoryConfig>;
@@ -25,6 +28,13 @@ function isExposedValue(value: unknown, flavour?: string): boolean {
   return false;
 }
 
+/**
+ * @description Builds a Nest controller exposing CRUD routes for a model.
+ * @summary Builds a Nest controller exposing CRUD routes for a model.
+ * @param {any} model - The model input.
+ * @param {any} options - The options input.
+ * @returns {any} The resulting value.
+ */
 export function buildModelController(
   model: ModelConstructor<any>,
   options: ModelControllerBuildOptions = {}
@@ -43,6 +53,12 @@ export function buildModelController(
   );
 }
 
+/**
+ * @description Returns the Nest module associated with a model or repository.
+ * @summary Returns the Nest module associated with a model or repository.
+ * @param {any} flavour - The flavour input.
+ * @returns {any} The resulting value.
+ */
 export function getModuleFor(flavour: string) {
   @Module({})
   class DecafModelModule {
@@ -73,7 +89,6 @@ export function getModuleFor(flavour: string) {
       flavour: string,
       options: Partial<DecafModuleOptions> = {}
     ): DynamicModule {
-      installForNest();
       const log = this.log.for(this.forRoot);
       log.info(`Generating controllers for flavour...`);
 

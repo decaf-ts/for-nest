@@ -1,4 +1,3 @@
-import { installForNest } from "./extensions";
 import {
   DynamicModule,
   Global,
@@ -25,9 +24,12 @@ import { Logger, Logging } from "@decaf-ts/logging";
 import {
   RequestToContextTransformer,
   requestToContextTransformer,
-  transformerFor,
 } from "@decaf-ts/for-http/server";
 
+/**
+ * @description Nest module that bootstraps Decaf core services and persistence.
+ * @summary Nest module that bootstraps Decaf core services and persistence.
+ */
 @Global()
 @Module({})
 export class DecafCoreModule<CONF, ADAPTER extends Adapter<CONF, any, any, any>>
@@ -55,7 +57,6 @@ export class DecafCoreModule<CONF, ADAPTER extends Adapter<CONF, any, any, any>>
   ) {}
 
   static forRoot(options: DecafModuleOptions): DynamicModule {
-    installForNest();
     const log = this.log.for(this.forRoot);
     const decafProviders = getRegisteredDecafProviders();
     return {
@@ -112,7 +113,7 @@ export class DecafCoreModule<CONF, ADAPTER extends Adapter<CONF, any, any, any>>
           !transformer ||
           !(transformer as RequestToContextTransformer<any>).from
         ) {
-          const contr = transformerFor(clients[i].flavour);
+          const contr = Adapter.transformerFor(clients[i].flavour);
           if (!contr)
             throw new InternalError(
               `No transformer found for flavour ${clients[i].flavour}. you should either @requestToContextTransformer or provide a transformer in the config`

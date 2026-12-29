@@ -1,4 +1,3 @@
-import { installForNest } from "./extensions";
 import { Inject } from "@nestjs/common";
 import { Constructor } from "@decaf-ts/decoration";
 import {
@@ -10,6 +9,10 @@ import {
 import { Model } from "@decaf-ts/decorator-validation";
 import { InternalError } from "@decaf-ts/db-decorators";
 
+/**
+ * @description Type describing a factory provider for Decaf Nest modules.
+ * @summary Type describing a factory provider for Decaf Nest modules.
+ */
 export type DecafFactoryProvider = {
   provide: string;
   useFactory: () => unknown;
@@ -61,7 +64,6 @@ function modelRepositoryToken(
  * @param key the model class, service class, or alias to resolve. Omit to infer from the parameter type.
  */
 export function Service(key?: string | Constructor<any>): ParameterDecorator {
-  installForNest();
   return (
     target: object,
     propertyKey: string | symbol | undefined,
@@ -113,7 +115,6 @@ export function Repository(
   model: Constructor<any>,
   flavour?: string
 ): ParameterDecorator {
-  installForNest();
   return (
     target: object,
     propertyKey: string | symbol | undefined,

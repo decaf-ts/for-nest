@@ -11,10 +11,7 @@ import { DECAF_HANDLERS } from "../constants";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { DecafWebhookModuleOptions } from "./types";
 import { FromModelController } from "../decaf-model";
-import {
-  requestToContextTransformer,
-  transformerFor,
-} from "@decaf-ts/for-http/server";
+import { requestToContextTransformer } from "@decaf-ts/for-http/server";
 import {
   WebhookDelivery,
   WebhookEventRecord,
@@ -25,6 +22,10 @@ import {
   WebhookSubscriptionActionsController,
 } from "./controllers";
 
+/**
+ * @description Nest module that configures Decaf webhook delivery.
+ * @summary Nest module that configures Decaf webhook delivery.
+ */
 @Module({})
 export class DecafWebhookModule {
   private static _logger = Logging.for(DecafWebhookModule);
@@ -65,7 +66,7 @@ export class DecafWebhookModule {
         const possibleTransf = c.slice(2, c.length);
         let transformer = possibleTransf.pop();
         if (!transformer || !(transformer as { from?: unknown }).from) {
-          const contr = transformerFor(clients[i].flavour);
+          const contr = Adapter.transformerFor(clients[i].flavour);
           if (!contr)
             throw new InternalError(
               `No transformer found for flavour ${clients[i].flavour}.`
@@ -147,6 +148,15 @@ export class DecafWebhookModule {
   }
 }
 
+/**
+ * @description Alias export of the Decaf webhook Nest module.
+ * @summary Alias export of the Decaf webhook Nest module.
+ */
 export const DecafWebhooksModule = DecafWebhookModule;
 
+/**
+ * @description Runs migrations required by the webhook module.
+ * @summary Runs migrations required by the webhook module.
+ * @returns {any} The resulting value.
+ */
 export async function runWebhooksMigrations(): Promise<void> {}

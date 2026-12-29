@@ -1,4 +1,3 @@
-import { installForNest } from "../extensions";
 import {
   INestApplication,
   Logger,
@@ -140,7 +139,6 @@ export class NestBootstraper {
    * @return {NestBootstraper} Returns the class for chaining configuration methods.
    */
   static initialize(app: INestApplication) {
-    installForNest();
     this.app = app;
     return this;
   }

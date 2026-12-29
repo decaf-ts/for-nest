@@ -12,13 +12,12 @@ import {
   ROUTE_ARGS_METADATA,
 } from "@nestjs/common/constants";
 import { RouteParamtypes } from "@nestjs/common/enums/route-paramtypes.enum";
+import { Adapter } from "@decaf-ts/core";
 import type { Constructor } from "@decaf-ts/decoration";
 import { Logging } from "@decaf-ts/logging";
 import {
   evaluateRequestRouteGates,
-  flavoursToTransform,
   routeGatesFor,
-  transformerFor,
   type RequestToContextTransformer,
 } from "@decaf-ts/for-http/server";
 import { DecafRequestContext } from "../request/DecafRequestContext";
@@ -38,6 +37,10 @@ import type { AuthHandler, DecafRequestHandler } from "../types";
 import { getRouteGateEvaluator } from "../route-gates/evaluator";
 import { AuthInterceptor } from "../auth/AuthInterceptor";
 
+/**
+ * @description Description of a runtime-resolved controller invocation.
+ * @summary Description of a runtime-resolved controller invocation.
+ */
 export interface RuntimeControllerInvocation {
   controller: any;
   handlerName: string;
@@ -355,10 +358,10 @@ async function applyAuthPolicy(
 }
 
 async function applyTransformers(context: DecafRequestContext): Promise<void> {
-  const flavours = flavoursToTransform();
+  const flavours = Adapter.flavoursToTransform();
   if (!flavours) return;
   for (const flavour of flavours) {
-    const transformer = transformerFor(flavour) as
+    const transformer = Adapter.transformerFor(flavour) as
       | RequestToContextTransformer<any>
       | undefined;
     if (!transformer) continue;
@@ -370,6 +373,12 @@ async function applyTransformers(context: DecafRequestContext): Promise<void> {
   }
 }
 
+/**
+ * @description Invokes a controller method resolved at runtime.
+ * @summary Invokes a controller method resolved at runtime.
+ * @param {any} invocation - The invocation input.
+ * @returns {any} The resulting value.
+ */
 export async function invokeRuntimeController(
   invocation: RuntimeControllerInvocation
 ): Promise<unknown> {

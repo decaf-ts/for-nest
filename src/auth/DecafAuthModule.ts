@@ -1,4 +1,3 @@
-import { installForNest } from "../extensions";
 import { DynamicModule, MiddlewareConsumer, Module, NestModule, RequestMethod, Type } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 
@@ -7,6 +6,10 @@ import { AuthMiddleware } from "./AuthMiddleware";
 import { AUTH_HANDLER } from "./constants";
 import { AuthHandler } from "../types";
 
+/**
+ * @description Configuration options for the Decaf authentication module.
+ * @summary Configuration options for the Decaf authentication module.
+ */
 export type DecafAuthModuleOptions = {
   global?: boolean;
   handler?: Type<AuthHandler>;
@@ -18,12 +21,15 @@ export type DecafAuthModuleOptions = {
   logAccess?: boolean;
 };
 
+/**
+ * @description Nest module that wires Decaf authentication and authorization support.
+ * @summary Nest module that wires Decaf authentication and authorization support.
+ */
 @Module({})
 export class DecafAuthModule implements NestModule {
   static forRoot(
     options: DecafAuthModuleOptions = {}
   ): DynamicModule {
-    installForNest();
     const providers: DynamicModule["providers"] = [
       AuthInterceptor,
       AuthMiddleware,

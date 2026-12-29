@@ -1,12 +1,15 @@
 /**
- * @module for-nest/route-gates/extension
- * @summary Nest extension of the single `@featureFlag` Decoration hook.
- * @description When a controller class or handler carries a request-phase route
+ * @description Nest extension of the single `@featureFlag` Decoration hook
+ * @summary When a controller class or handler carries a request-phase route
  * gate, attach `@UseGuards(FeatureFlagRouteGuard)` to it. Plain model/UI
  * property gates are ignored so they never gain an HTTP guard (RG1). The
  * extension reads the already-written gate metadata rather than the decorator
  * arguments, so stacked decorators in either order behave identically (RG2).
+ * Importing this module registers the extension eagerly as part of the
+ * restored import-time/static contract; `package.json#sideEffects` lists this
+ * entry. No separate setup step is required.
  * @category Route Gates
+ * @memberOf module:for-nest
  */
 import { Decoration, Metadata } from "@decaf-ts/decoration";
 import { UseGuards } from "@nestjs/common";
@@ -40,11 +43,13 @@ function hasRequestGate(
 }
 
 /**
- * @summary Installs the Nest route-gate extension on the shared hook.
- * @description Registers the `@featureFlag` extension that attaches
+ * @description Registers the Nest route-gate extension on the shared hook
+ * @summary Registers the `@featureFlag` extension that attaches
  * `FeatureFlagRouteGuard` to request-phase controller classes and handlers.
- * Invoked at import time as a side effect of `for-nest`'s entrypoint and called
- * idempotently by `installForNest()`. Idempotent: repeated calls are no-ops.
+ * Invoked automatically at import time as a side effect of `for-nest`'s
+ * entrypoint and exported for explicit idempotent calls; repeated calls are
+ * no-ops.
+ * @function registerFeatureFlagRouteGuardExtension
  * @category Route Gates
  */
 export function registerFeatureFlagRouteGuardExtension(): void {

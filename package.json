@@ -49,8 +49,16 @@
     "./lib/cjs/index.cjs",
     "./lib/esm/decoration.js",
     "./lib/cjs/decoration.cjs",
+    "./lib/esm/route-gates/index.js",
+    "./lib/cjs/route-gates/index.cjs",
     "./lib/esm/route-gates/extension.js",
-    "./lib/cjs/route-gates/extension.cjs"
+    "./lib/cjs/route-gates/extension.cjs",
+    "./lib/esm/overrides/index.js",
+    "./lib/cjs/overrides/index.cjs",
+    "./lib/esm/overrides/logging.js",
+    "./lib/cjs/overrides/logging.cjs",
+    "./lib/esm/overrides/ModelBuilderExtensions.js",
+    "./lib/cjs/overrides/ModelBuilderExtensions.cjs"
   ],
   "scripts": {
     "do-install": "NPM_TOKEN=$(cat .npmtoken) npm install",

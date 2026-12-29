@@ -1,4 +1,3 @@
-import { installForNest } from "../../extensions";
 import { createParamDecorator, ExecutionContext } from "@nestjs/common";
 import { DecafParamProps, DecafApiProperty } from "./types";
 /**
@@ -32,11 +31,14 @@ const OrderedParams = createParamDecorator(
 export function DecafParams(
   props: DecafApiProperty[] = []
 ): ParameterDecorator {
-  installForNest();
   const order = props.map((p) => p.name);
   return OrderedParams(order);
 }
 
+/**
+ * @description Controller parameter decorator that extracts a Decaf query from a request.
+ * @summary Controller parameter decorator that extracts a Decaf query from a request.
+ */
 export const DecafQuery = createParamDecorator(
   (_: unknown, ctx: ExecutionContext) => {
     const req = ctx.switchToHttp().getRequest();

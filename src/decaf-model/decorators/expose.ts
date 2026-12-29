@@ -1,10 +1,14 @@
-import { installForNest } from "../../extensions";
 import { Metadata } from "@decaf-ts/decoration";
 
 import { DECAF_EXPOSE } from "../../constants";
 
+/**
+ * @description Marks a model method or property for exposure through a generated controller.
+ * @summary Marks a model method or property for exposure through a generated controller.
+ * @param {any} flavours - The flavours input.
+ * @returns {any} The resulting value.
+ */
 export function expose(...flavours: string[]) {
-  installForNest();
   return function expose(target: any) {
     Metadata.set(
       target,

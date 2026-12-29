@@ -1,27 +1,24 @@
 /**
  * @module for-nest
- * @description This module serves as the main entry point for the ts-workspace library. It aggregates and exports
- * functionality from various submodules and utilities within the project.
- *
- * The module includes:
- * 1. Utility functions and types from the "./utils" directory:
- *    - These likely contain helper functions, common types, and shared functionality used throughout the project.
- *    - May include operations for data manipulation, type checking, or other general-purpose utilities.
- *
- * 2. A namespace and related types from the "./namespace" directory:
- *    - This could contain domain-specific code or a collection of related functionality.
- *    - Might include interfaces, types, or classes that represent core concepts in the library.
- *
- * 3. A VERSION constant:
- *    - Represents the current version of the module.
- *    - Useful for version checking and compatibility purposes.
- *
- * This structure provides a clean and organized export of the module's functionality, allowing consumers
- * to easily import and use specific parts of the library as needed.
+ * @description NestJS integration for the Decaf TypeScript framework
+ * @summary Aggregates the NestJS server integration surface: model/controller
+ * generation, auth guards and decorators, route gates, request handling,
+ * logging bridges, factory/bootstraper helpers, and webhooks. Importing this
+ * package root restores the static import-time contract: it loads `./decoration`
+ * (applying the Nest `@auth` and route-gate `Decoration` extensions eagerly),
+ * loads `./overrides` (loading the shared `@decaf-ts/for-http/server` statics
+ * and registering the `Auth` `ModelBuilder` helper in the shared `Metadata`
+ * `DecoratorCategories.MODEL_BUILDER` category), and registers the package
+ * version with `Metadata.registerLibrary`. No separate setup step is required;
+ * `package.json#sideEffects` lists the root, decoration, route-gate, and
+ * override entries that execute on import.
  */
 
+import { Metadata } from "@decaf-ts/decoration";
+import { PACKAGE_NAME, VERSION } from "./version";
+import "./decoration";
+
 export * from "./decoration"; // on top on purpose
-export * from "./extensions";
 export * from "./decaf-model";
 export * from "./route-gates";
 export * from "./routing";
@@ -39,4 +36,12 @@ export * from "./decorators";
 export * from "./utils";
 export * from "./events-module";
 // export * from "./webhooks";
+
 export * from "./version";
+
+Metadata.allowReregistration(true);
+try {
+  Metadata.registerLibrary(PACKAGE_NAME, VERSION);
+} finally {
+  Metadata.allowReregistration(false);
+}

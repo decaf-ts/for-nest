@@ -27,7 +27,6 @@ import {
   OrderDirection,
   PersistenceKeys,
   PreparedStatementKeys,
-  tableName as tableNameOf,
   type Repo,
 } from "@decaf-ts/core";
 import { Model, ModelConstructor } from "@decaf-ts/decorator-validation";
@@ -35,7 +34,6 @@ import { Logging, toKebabCase } from "@decaf-ts/logging";
 import {
   InternalError,
   OperationKeys,
-  pk,
 } from "@decaf-ts/db-decorators";
 import { Constructor, Metadata } from "@decaf-ts/decoration";
 import {
@@ -62,6 +60,7 @@ import {
 import { ControllerConstructor } from "./types";
 import { DecafModelController } from "../controllers";
 import { DtoFor } from "../factory/openapi/DtoBuilder";
+import "../overrides";
 import {
   appendRouteGate,
   dedupeRouteGates,
@@ -76,10 +75,14 @@ import {
   type RouteGateMetadata,
   type ServerRoute,
 } from "@decaf-ts/for-http/server";
+import "../route-gates/extension";
 import { getRouteGateEvaluator } from "../route-gates/evaluator";
 import { FeatureFlagRouteGuard } from "../route-gates/FeatureFlagRouteGuard";
-import { installForNest } from "../extensions";
 
+/**
+ * @description Base controller that derives Nest routes from a Decaf model.
+ * @summary Base controller that derives Nest routes from a Decaf model.
+ */
 export class FromModelController {
   private static readonly log = Logging.for(FromModelController.name);
 
@@ -93,7 +96,6 @@ export class FromModelController {
     persistence: Repo<T> | ModelService<T>,
     prefix: string = PersistenceKeys.QUERY
   ): ControllerConstructor<T> {
-    installForNest();
     const repo: Repo<T> =
       persistence instanceof ModelService ? persistence.repo : persistence;
     const queryMethods: Record<string, { fields?: string[] | undefined }> =
@@ -175,9 +177,8 @@ export class FromModelController {
     moduleConfigOverrides?: Record<string, ModelControllerFactoryConfig>,
     globalDefaults?: Partial<ModelControllerFactoryConfig>
   ): ControllerConstructor<T> {
-    installForNest();
     const log = FromModelController.log.for(FromModelController.create);
-    const tableName = tableNameOf(ModelConstr);
+    const tableName = Model.tableName(ModelConstr);
     const routePath = toKebabCase(tableName);
     const modelClazzName = ModelConstr.name;
     const persistence = FromModelController.getPersistence(ModelConstr);
@@ -243,7 +244,7 @@ export class FromModelController {
     @ApiTags(modelClazzName)
     @ApiExtraModels(ModelConstr)
     class DynamicModelController extends DecafModelController<T> {
-      private readonly pk: string = pk(ModelConstr) as string;
+      private readonly pk: string = Model.pk(ModelConstr) as string;
 
       protected static get class() {
         return ModelConstr;

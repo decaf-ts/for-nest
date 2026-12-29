@@ -1,6 +1,6 @@
 import { jest } from "@jest/globals";
 import { it } from "@decaf-ts/for-testing";
-import "../install-for-nest";
+import "../../src/decoration";
 import "../../src/overrides";
 
 import { BaseModel, column, ModelService, pk, Repository, Service, table } from "@decaf-ts/core";

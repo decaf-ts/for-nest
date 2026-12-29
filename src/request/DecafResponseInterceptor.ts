@@ -5,9 +5,12 @@ import {
   CallHandler,
 } from "@nestjs/common";
 import { Observable, tap } from "rxjs";
-import { toResponse } from "@decaf-ts/for-http/server";
 import { DecafRequestContext } from "./DecafRequestContext";
 
+/**
+ * @description Nest interceptor that formats Decaf responses and errors.
+ * @summary Nest interceptor that formats Decaf responses and errors.
+ */
 @Injectable()
 export class DecafResponseInterceptor implements NestInterceptor {
   constructor(protected ctx: DecafRequestContext) {}
@@ -18,7 +21,7 @@ export class DecafResponseInterceptor implements NestInterceptor {
     return next.handle().pipe(
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       tap((data) => {
-        response = toResponse(this.ctx, response);
+        response = this.ctx.toResponse(response);
       })
     );
   }
