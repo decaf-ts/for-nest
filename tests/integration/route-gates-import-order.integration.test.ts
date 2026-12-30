@@ -1,4 +1,7 @@
 import "../../src";
+import * as fs from "fs";
+import * as path from "path";
+import { fileURLToPath } from "url";
 import { it } from "@decaf-ts/for-testing";
 import request from "supertest";
 import { Test } from "@nestjs/testing";
@@ -12,10 +15,31 @@ import {
   setRouteGateEvaluator,
 } from "../../src/route-gates/evaluator";
 
-// @ts-ignore - workspace sibling built entrypoint (not a published for-nest dependency)
-import * as featureFlagModule from "../../../integrations/lib/esm/feature-flags/decorators.js";
+const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const INTEGRATIONS_ENTRY = path.resolve(
+  CURRENT_DIR,
+  "../../../integrations/lib/esm/feature-flags/decorators.js"
+);
+const LINKED_DECORATION = path.resolve(
+  CURRENT_DIR,
+  "../../node_modules/@decaf-ts/decoration"
+);
+const HAS_LINKED_INTEGRATIONS =
+  fs.existsSync(INTEGRATIONS_ENTRY) &&
+  fs.existsSync(LINKED_DECORATION) &&
+  fs.lstatSync(LINKED_DECORATION).isSymbolicLink();
 
-const { featureFlag, featureRoute } = featureFlagModule as any;
+const noopDecorator = () => (..._args: any[]) => undefined;
+let featureFlag: any = noopDecorator;
+let featureRoute: any = noopDecorator;
+if (HAS_LINKED_INTEGRATIONS) {
+  // @ts-ignore - workspace sibling built entrypoint (not a published for-nest dependency)
+  const featureFlagModule: any = await import(
+    "../../../integrations/lib/esm/feature-flags/decorators.js"
+  );
+  featureFlag = featureFlagModule.featureFlag;
+  featureRoute = featureFlagModule.featureRoute;
+}
 
 /**
  * @summary SAA-5946 fail-closed import-order regression for Nest route gates.
@@ -47,7 +71,7 @@ class PreInstallMethodGatedController {
   }
 }
 
-describe("for-nest route-gate import-order fail-closed contract (SAA-5946)", () => {
+(HAS_LINKED_INTEGRATIONS ? describe : describe.skip)("for-nest route-gate import-order fail-closed contract (SAA-5946)", () => {
   const flags: Record<string, boolean> = {};
   let app: INestApplication;
 

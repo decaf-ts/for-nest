@@ -1,6 +1,24 @@
+import * as fs from "fs";
+import * as path from "path";
+import { fileURLToPath } from "url";
 import { Adapter, Context } from "@decaf-ts/core";
 
 export type OverrideLoader = () => Promise<unknown>;
+
+const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const SIBLING_FOR_EXPRESS_ENTRY = path.resolve(
+  CURRENT_DIR,
+  "../../../for-express/lib/esm/index.js"
+);
+const LINKED_CORE_DEPENDENCY = path.resolve(
+  CURRENT_DIR,
+  "../../node_modules/@decaf-ts/core"
+);
+
+export const HAS_LINKED_FOR_EXPRESS =
+  fs.existsSync(SIBLING_FOR_EXPRESS_ENTRY) &&
+  fs.existsSync(LINKED_CORE_DEPENDENCY) &&
+  fs.lstatSync(LINKED_CORE_DEPENDENCY).isSymbolicLink();
 
 export async function assertServerOverridesSingleOwner(
   loaders: Array<{ name: string; load: OverrideLoader }>

@@ -1,7 +1,10 @@
 import { it } from "@decaf-ts/for-testing";
-import { assertServerOverridesSingleOwner } from "./server-overrides.matrix-helper";
+import {
+  HAS_LINKED_FOR_EXPRESS,
+  assertServerOverridesSingleOwner,
+} from "./server-overrides.matrix-helper";
 
-describe("server overrides import order (for-express -> for-http/server -> for-nest)", () => {
+(HAS_LINKED_FOR_EXPRESS ? describe : describe.skip)("server overrides import order (for-express -> for-http/server -> for-nest)", () => {
   it("keeps for-http/server as the single owner", async () => {
     await assertServerOverridesSingleOwner([
       {
