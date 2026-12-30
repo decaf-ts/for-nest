@@ -28,7 +28,7 @@ NestJS integration for decaf-ts: bootstrap Decaf persistence and model controlle
 
 Documentation available [here](https://decaf-ts.github.io/for-nest/)
 
-Minimal size: 159.2 KB kb gzipped
+Minimal size: 18.5 KB kb gzipped
 
 
 ### Description
