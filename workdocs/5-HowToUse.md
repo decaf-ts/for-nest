@@ -323,6 +323,45 @@ Route-level namespace guards can be layered with `@RequireNamespaces(...)` and s
 | `organization` | `string` | Organization / tenant / MSP. |
 | `verified` | `boolean` | Set to `true` only after the verifying path succeeds; contexts bound from a decode-only parse carry `verified: false`. |
 
+## Feature flags (`@decaf-ts/integrations/feature-flags/nest`)
+
+The Nest feature-flag module lives in `@decaf-ts/integrations` (not `for-nest`):
+it uses optional `@nestjs/common` and `@decaf-ts/for-nest` peers and has no
+Angular dependencies.
+
+```ts
+import { Module } from "@nestjs/common";
+import {
+  FeatureFlagModule,
+  getFeatureFlagNestStatus,
+} from "@decaf-ts/integrations/feature-flags/nest";
+
+@Module({
+  imports: [FeatureFlagModule.forRoot()],
+})
+export class FeatureFlagsModule {}
+```
+
+- Importing `@decaf-ts/integrations/feature-flags/nest` installs a **default
+  route-gate evaluator** at import time; `FeatureFlagModule.forRoot(options?)`
+  installs it with optional `client` (client or factory), `force`, and
+  `routeGates` (a pre-resolved `for-nest` route-gate module to install into),
+  and `onModuleInit()` re-ensures installation. Apps do not need to call
+  `setRouteGateEvaluator`.
+- The default evaluator reads `FeatureFlagRuntime.client()`; configure it with
+  `FeatureFlagRuntime.configure(...)` / `useClient(...)`. An externally
+  installed evaluator is preserved unless `force: true`.
+- `@featureFlag`/`@featureRoute` route gates evaluate per request (`keys`,
+  `match` `"any"` default or `"all"`, `hideAs` 404 default / 403 honored).
+  Missing, uninitialized, or disabled keys, an unavailable runtime, or a
+  throwing evaluator deny (fail closed). Plain-object evaluation contexts are
+  forwarded; raw HTTP request objects are not used as evaluation context.
+- `getFeatureFlagNestStatus()` returns `{ ready, provider, routeGate, checkedAt }`
+  for readiness/metrics (`getFeatureFlagReadiness`).
+- Auth and namespaces stay independent: stack `@auth`/`@uiguard`,
+  `@namespace(...)`, and `@featureFlag(...)` in either order. `@featureAuth` is
+  a deprecated metadata-only legacy alias (not auth, no combiner).
+
 ---
 
 ## Auth Interceptor Flow
